@@ -321,7 +321,13 @@ export function baseSection(
     if (rows.length) {
       blocks.push({
         type: 'items',
-        items: rows.map(row => ({ text: row.label, tone: 'dim', notes: row.segments.map(seg => ({ text: seg.text.trim(), tone: seg.tone ?? 'default' })) })),
+        // Labels padded to one width: the values of Context, 5h and 7d start in one column
+        items: rows.map(row => ({
+          text: row.label.padEnd(Math.max(...rows.map(one => one.label.length))),
+          tone: 'dim',
+          // the leading space of a hint / countdown is dropped (notes have their own gap), the padding of a percent kept
+          notes: row.segments.map((seg, at) => ({ text: at === 0 ? seg.text.trimEnd() : seg.text.trim(), tone: seg.tone ?? 'default' })),
+        })),
       })
     }
   }
@@ -361,10 +367,10 @@ export function contextSegments(usage: PanelUsage, options: Display): Seg[] {
 }
 
 /** Quota part: `<pct>%` colored by the thresholds, then the dim countdown to the reset. */
-export function quotaSegments(limit: PanelLimit, now: number, options: Display): Seg[] {
+export function quotaSegments(limit: PanelLimit, now: number, options: Display, width = 0): Seg[] {
   const percent = Math.floor(limit.percent)
   const tone: PanelTone = percent < options.quotaWarnPct ? 'success' : percent < options.quotaAlertPct ? 'warning' : 'error'
-  const segments: Seg[] = [{ text: `${percent}%`, tone }]
+  const segments: Seg[] = [{ text: `${percent}%`.padStart(width), tone }]
   if (limit.resetsAt !== undefined) segments.push({ text: ` reset ${duration(limit.resetsAt - now)}`, tone: 'dim' })
   return segments
 }
@@ -374,7 +380,9 @@ function usageRows(usage: PanelUsage, now: number, options: Display): { label: s
   const rows: { label: string; segments: Seg[] }[] = []
   const context = contextSegments(usage, options)
   if (context.length) rows.push({ label: 'Context', segments: context })
-  for (const limit of usage.limits) rows.push({ label: QUOTAS[limit.kind], segments: quotaSegments(limit, now, options) })
+  // Percents right-aligned so the countdowns line up (`7%` under `16%`)
+  const width = Math.max(0, ...usage.limits.map(limit => `${Math.floor(limit.percent)}%`.length))
+  for (const limit of usage.limits) rows.push({ label: QUOTAS[limit.kind], segments: quotaSegments(limit, now, options, width) })
   return rows
 }
 

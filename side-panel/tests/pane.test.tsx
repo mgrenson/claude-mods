@@ -351,9 +351,13 @@ test('docked, the base section gets Context, 5h and 7d rows after the folder lin
   const section = baseSection(INFO, CONTEXT, '/home/odoo', false, D, full, NOW)
   expect(section.blocks.map(one => one.type)).toEqual(['heading', 'meta', 'items', 'rows'])
   const items = section.blocks[2] as { items: { text: string; notes: { text: string; tone: string }[] }[] }
-  expect(items.items.map(one => one.text)).toEqual(['Context', '5h', '7d'])
+  expect(items.items.map(one => one.text)).toEqual(['Context', '5h     ', '7d     '])
   expect(items.items[0]!.notes).toEqual([{ text: '[######....] 123k/1000k (12%)', tone: 'warning' }, { text: '! consider /compact', tone: 'warning' }])
   expect(items.items[1]!.notes).toEqual([{ text: '16%', tone: 'success' }, { text: 'reset 3h10', tone: 'dim' }])
+  // A 1-digit percent is right-aligned under a 2-digit one, so the countdowns line up
+  const mixed = { ...full, limits: [{ ...full.limits[0]!, percent: 7 }, full.limits[1]!] }
+  const quotas = (baseSection(INFO, CONTEXT, '/home/odoo', false, D, mixed, NOW).blocks[2] as typeof items).items.slice(1)
+  expect(quotas.map(one => one.notes[0]!.text)).toEqual([' 7%', '17%'])
   const off = baseSection(INFO, CONTEXT, '/home/odoo', false, fromOptions({ showUsage: false }), full, NOW)
   expect(off.blocks.map(one => one.type)).toEqual(['heading', 'meta', 'rows'])
   expect(baseSection(INFO, CONTEXT, '/home/odoo', false, D, usageOf(), NOW).blocks.map(one => one.type)).toEqual(['heading', 'meta', 'rows'])
