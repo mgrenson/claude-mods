@@ -172,6 +172,10 @@ class TestRun(Base):
         self.assertEqual(self.pb("run")[0], 0)
         self.assertTrue(os.path.exists(os.path.join(data, "backups", "a", "a.tsv")))
         self.assertEqual(json.loads(self.pb("list", "--json")[1])["backupDir"], os.path.join(data, "backups"))
+        os.environ["CLAUDE_PLUGIN_OPTION_BACKUPDIR"] = "<plugin data>/backups"  # default shown at install
+        self.assertEqual(json.loads(self.pb("list", "--json")[1])["backupDir"], os.path.join(data, "backups"))
+        os.environ["CLAUDE_PLUGIN_OPTION_BACKUPDIR"] = "<plugin data>/saved"
+        self.assertEqual(json.loads(self.pb("list", "--json")[1])["backupDir"], os.path.join(data, "saved"))
         other = os.path.join(self.root, "other")  # --dir and the option come first
         self.assertEqual(self.pb("run", "--dir", other)[0], 0)
         self.assertTrue(os.path.exists(os.path.join(other, "a", "a.tsv")))

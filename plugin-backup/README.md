@@ -18,7 +18,7 @@ Set with `/plugin configure`, `/config` or `claude plugin configure plugin-backu
 
 | option | default | meaning |
 |---|---|---|
-| `backupDir` (folder) | empty = `<plugin data dir>/backups/` (next to the base) | `~` expanded; one sub-folder per plugin, created on the fly. The data dir is deleted by `claude plugin uninstall` unless `--keep-data`: to keep the backups off the machine, use `afterCommand` or a `backupDir` elsewhere (see [top README, Backup](../README.md#backup)) |
+| `backupDir` (folder) | `<plugin data>/backups` (next to the base; empty = the same) | `~` and a leading `<plugin data>` (the data dir of the plugin, known only at run time) expanded; one sub-folder per plugin, created on the fly. The data dir is deleted by `claude plugin uninstall` unless `--keep-data`: to keep the backups off the machine, use `afterCommand` or a `backupDir` elsewhere (see [top README, Backup](../README.md#backup)) |
 | `afterCommand` (string) | empty = nothing | shell command run in `backupDir` (env `PLUGIN_BACKUP_DIR`) after a run where every plugin succeeded, e.g. a git commit + push or an rsync (the copy off the machine); its failure is reported, meta `after.pending` stays set (shown by `plugin-backup list`) and `run --due` retries it (without exporting again) until it exits 0 |
 
 ## How a plugin registers

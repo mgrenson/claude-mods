@@ -17,7 +17,7 @@ Its CLI offers `<cli> export DIR` and `<cli> import DIR [--apply]` (TSV files; w
 plugin-backup writes only its own base; it never touches another plugin's base, it only runs their CLI.
 The base is plugin-backup.db in the Claude Code plugin data dir (`$PLUGIN_BACKUP_DB` overrides it); the former
 $XDG_STATE_HOME/plugin-backup is moved there on first use. An unusable data dir: one stderr line, exit 1.
-Options (userConfig): backupDir (default: <plugin data dir>/backups, the same dir as the base), afterCommand
+Options (userConfig): backupDir (default: <plugin data>/backups = the data dir of the plugin, the same dir as the base), afterCommand
 (default: none). The data dir is deleted by `claude plugin uninstall` unless --keep-data: copy the backups off the
 machine with afterCommand (a git commit + push, an rsync...). afterCommand is retried by `run --due` until it exits 0
 (meta after.pending). Nothing here ever raises into a session: an unusable backup folder or a failing afterCommand is
@@ -135,13 +135,16 @@ def parse_args(rest, spec):
     return positional, found
 
 
+DATA_DIR_WORD = "<plugin data>"  # start of the option backupDir replaced by the data dir of the plugin
+
+
 def backup_dir(override=None):
-    """Return the backup folder: --dir, else the option backupDir (`~` expanded), else <state_dir()>/backups.
-    StateDirError when the default is needed and the data dir is unusable."""
-    chosen = override or options.get("backupDir").strip()
-    if chosen:
-        return os.path.abspath(os.path.expanduser(chosen))
-    return os.path.join(state_dir(), "backups")
+    """Return the backup folder: --dir, else the option backupDir (`~` and a leading DATA_DIR_WORD expanded; empty:
+    the default), default <state_dir()>/backups. StateDirError when the data dir is needed and unusable."""
+    chosen = override or options.get("backupDir").strip() or f"{DATA_DIR_WORD}/backups"
+    if chosen == DATA_DIR_WORD or chosen.startswith(DATA_DIR_WORD + "/"):
+        chosen = state_dir() + chosen[len(DATA_DIR_WORD):]
+    return os.path.abspath(os.path.expanduser(chosen))
 
 
 def today():
