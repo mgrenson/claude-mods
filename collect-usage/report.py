@@ -26,7 +26,7 @@ Grouping and filter:
   --json              JSON output (adds rework: passes after the first one)
 
 Amounts (prices.yaml):
-  € at API prices; once the quota ratio is calibrated, also € of subscription and % of the weekly quota
+  API prices in the currency of the options; once the quota ratio is calibrated, also subscription and % of the weekly quota
   (last ratio measured, meta quota.ratio)
 
 Examples:
@@ -159,11 +159,11 @@ def collect(conn, since, until, by, paths=()):
 
 
 def build(conn, since, until, by, paths=()):
-    """Return the report data: rows [{keys, eur, reworkEur, pct?, subEur?, reworkPct?, reworkSubEur?, share}], total,
-    ratio {usdPerPct, pct, at} or None, unknown models."""
-    prices, eur, month = collect_usage.load_prices()
+    """Return the report data: rows [{keys, api, reworkApi, pct?, sub?, reworkPct?, reworkSub?, share}], total,
+    ratio {usdPerPct, pct, at} or None, unknown models, currency (amounts in it, see collect_usage.converter)."""
+    prices, rate, month, currency = collect_usage.load_prices()
     ratio = store.get_meta(conn, "quota.ratio") or None
-    amounts = collect_usage.converter((ratio or {}).get("usdPerPct"), eur, month)
+    amounts = collect_usage.converter((ratio or {}).get("usdPerPct"), rate, month)
     unknown = set()
     rows, total, rework_total = [], 0.0, 0.0
     for keys, (sums, rework) in collect(conn, since, until, by, paths).items():
@@ -179,7 +179,7 @@ def build(conn, since, until, by, paths=()):
     return {"since": since.isoformat() if since else None, "until": until.isoformat(),
             "by": [f"{name}:{depth}" if depth else name for name, depth in by], "projects": list(paths), "rows": rows,
             "total": {**amounts(total), **amounts(rework_total, "rework")},
-            "ratio": ratio if (ratio or {}).get("usdPerPct") else None, "unknown": sorted(unknown)}
+            "ratio": ratio if (ratio or {}).get("usdPerPct") else None, "unknown": sorted(unknown), "currency": currency}
 
 
 def session_info(conn, sessions):
@@ -215,10 +215,10 @@ def transcript_cwd(path):
 
 
 def unassigned(conn, since, until):
-    """Return the data of the sessions without task, task file nor project over the period: rows [{session, eur, first,
-    last, title, cwd}] by cost, total, unknown models."""
-    prices, eur, month = collect_usage.load_prices()
-    amounts = collect_usage.converter(None, eur, month)
+    """Return the data of the sessions without task, task file nor project over the period: rows [{session, api, first,
+    last, title, cwd}] by cost, total, unknown models, currency."""
+    prices, rate, month, currency = collect_usage.load_prices()
+    amounts = collect_usage.converter(None, rate, month)
     lower = bound(since) if since else ""
     upper = bound(until + datetime.timedelta(days=1))
     query = (f"SELECT session, model, MIN(ts), MAX(ts), {', '.join(f'SUM({c})' for c in store.COUNTERS)} "
@@ -236,9 +236,9 @@ def unassigned(conn, since, until):
         row["cwd"] = export.short(row["cwd"])
         for key in ("first", "last"):
             row[key] = local(row[key])
-        row["eur"] = amounts(row.pop("usd"))["eur"]
+        row["api"] = amounts(row.pop("usd"))["api"]
     return {"since": since.isoformat() if since else None, "until": until.isoformat(), "rows": rows, "total": total,
-            "unknown": sorted(unknown)}
+            "unknown": sorted(unknown), "currency": currency}
 
 
 def local(ts):
@@ -252,8 +252,8 @@ def local(ts):
 
 def unassigned_text(data):
     """Return the sessions without task, task file nor project as an aligned table."""
-    head = ["session", "€ API", "first", "last", "title", "cwd"]
-    table = [head] + [[r["session"][:8], f"{r['eur']:.2f}", r["first"], r["last"], r["title"], r["cwd"]]
+    head = ["session", f"{data['currency']} API", "first", "last", "title", "cwd"]
+    table = [head] + [[r["session"][:8], f"{r['api']:.2f}", r["first"], r["last"], r["title"], r["cwd"]]
                       for r in data["rows"]]
     widths = [max(len(row[i]) for row in table) for i in range(len(head))]
 
@@ -262,7 +262,7 @@ def unassigned_text(data):
 
     lines = [f"{data['since'] or 'start'} .. {data['until']}, sessions without task, task file nor project",
              *(fmt(row) for row in table)]
-    lines += ["-" * len(fmt(head)), f"total {data['total']['eur']:.2f} € API, {len(data['rows'])} sessions"]
+    lines += ["-" * len(fmt(head)), f"total {data['total']['api']:.2f} {data['currency']} API, {len(data['rows'])} sessions"]
     if data["unknown"]:
         lines.append(f"models without a price (not counted): {', '.join(data['unknown'])}")
     return "\n".join(lines)
@@ -271,13 +271,14 @@ def unassigned_text(data):
 def text(data):
     """Return the report as an aligned table."""
     quota_cols = data["ratio"] is not None
-    head = [k.split(":")[0] for k in data["by"]] + ["€ API"] + (["€ sub", "% weekly"] if quota_cols else []) \
+    cur = data["currency"]
+    head = [k.split(":")[0] for k in data["by"]] + [f"{cur} API"] + ([f"{cur} sub", "% weekly"] if quota_cols else []) \
         + ["distribution"]
 
     def cells(keys, values, share):
-        line = list(keys) + [f"{values['eur']:.2f}"]
+        line = list(keys) + [f"{values['api']:.2f}"]
         if quota_cols:
-            line += [f"{values['subEur']:.2f}", f"{values['pct']:.1f}"]
+            line += [f"{values['sub']:.2f}", f"{values['pct']:.1f}"]
         return line + [f"{share:.1f} %"]
 
     table = [head] + [cells(r["keys"].values(), r, r["share"]) for r in data["rows"]]
@@ -298,7 +299,7 @@ def text(data):
         lines.append(f"1 % of weekly quota ≈ {ratio['usdPerPct']:.2f} $ API (measured over {ratio['pct']} %, "
                      f"{datetime.date.fromtimestamp(ratio['at']).isoformat()})")
     else:
-        lines.append("quota ratio not calibrated yet: € at API prices only")
+        lines.append(f"quota ratio not calibrated yet: API prices only ({cur})")
     if data["unknown"]:
         lines.append(f"models without a price (not counted): {', '.join(data['unknown'])}")
     return "\n".join(lines)

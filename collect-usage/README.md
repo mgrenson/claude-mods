@@ -1,8 +1,8 @@
 # collect-usage
 
-**What for**: know what your sessions and tasks cost (€ at API prices, % of the weekly quota, € of subscription), split per phase and between the main conversation and its agents. Install it for the cost in the pane and for reports over a week or a month.
+**What for**: know what your sessions and tasks cost (API prices, % of the weekly quota or subscription, in your currency), split per phase and between the main conversation and its agents. Install it for the cost in the pane and for reports over a week or a month.
 
-Claude Code plugin: journals the tokens of every session in a SQLite base (`collect_usage.py`), with totals per period, project, phase and agent, and publishes the cost of the session and of its task (€ at API prices, % of the weekly quota, € of subscription) for **side-panel** (zone `cost`) and **task-status** (cost and orchestrator / agents bars on the phases). Requires the plugins **session-labels** (what each session works on; without it calls are counted but attached to nothing) and **task-status** (phases and profile; without it `_unknown` is not split). Optional: **side-panel** (without it the cost is published in `$.state` but not shown).
+Claude Code plugin: journals the tokens of every session in a SQLite base (`collect_usage.py`), with totals per period, project, phase and agent, and publishes the cost of the session and of its task (API prices, % of the weekly quota or subscription) for **side-panel** (zones `usage` and `cost`) and **task-status** (cost and orchestrator / agents bars on the phases). Requires the plugins **session-labels** (what each session works on; without it calls are counted but attached to nothing) and **task-status** (phases and profile; without it `_unknown` is not split). Optional: **side-panel** (without it the cost is published in `$.state` but not shown).
 
 ## Install
 
@@ -25,13 +25,12 @@ Plugin options (`userConfig`), set at install from `/plugin`, then changed by `/
 
 | option | what | default |
 |---|---|---|
-| `eurPerUsd` | € for 1 $ (API prices in €) | 0.917 |
-| `seatEurMonth` | seat price in € per month (% of the quota -> € of subscription) | 22 |
-| `showWeeklyPct` | amounts as % of the weekly quota (once the ratio is measured) | on |
-| `showSeatCost` | amounts as € of subscription (once the ratio is measured) | on |
-| `showApiCost` | amounts as € at API prices (`... € API`); shown anyway when nothing else can be (ratio not measured yet, or both others off) | off |
+| `costAs` | amounts as `subscription` (seat price x % of the weekly quota, `0.81 €`), `quota` (% of the weekly quota, `16 %`) or `api` (API prices, `43.04 € API`); the first two need the quota ratio: API prices until it is measured | `subscription` |
+| `currency` | symbol of the amounts (`$`, `€`...) | `$` |
+| `rate` | currency for 1 $ (API prices are in $); used only when the currency is not `$` | 1 |
+| `seatPrice` | seat price per month, in the currency | 20 |
 
-Parts shown are joined by ` · ` (`16 % · 0.81 € · 43.04 € API`), everywhere: zone `cost`, task-status phases, above the prompt.
+One form everywhere: zone `usage` (Session), zone `cost`, task-status phases, above the prompt. The quota ratio row (`1 % of quota ≈ 2.68 € API`) is shown with `subscription` and `quota`.
 
 Optional file `prices.yaml` in the config dir (`collect-usage config-dir` prints it; see [top README, Data and settings](../README.md#data-and-settings)): replaces the API prices shipped with the plugin.
 
@@ -39,8 +38,8 @@ Optional file `prices.yaml` in the config dir (`collect-usage config-dir` prints
 
 - **cost**: every API call is read from the transcripts and noted in the base, once (by message id: forked sessions and fork subagents repeat calls of their parent); its task, phase and pass come from the labels `task` / `phase` / `pass` of the session (session-labels, written by task-status); phase redoes (KO, reopening: `pass:<phase>` events of task-status) are counted apart (rework)
 - **task of the session**: given by task-status (`task-status show --json --session <id>`); phases and profile (`weights`: split of `_unknown`) come from there too
-- **quota**: the plugin reads the % of the weekly quota of the session (Claude subscription) and computes the ratio $ API / % of quota over all sessions -> % of quota and € of subscription of a task; without a subscription only the € at API prices is shown
-- **module** (`hooks/register.ts`): runs `collect_usage.py pane` at session start, at each end of turn, after a Bash `task-status` / `collect-usage` command, and when the label `task` (session-labels) or the phases (task-status) change; publishes `$.state` `{collect-usage, usage}` (contract in `types/index.d.ts`: cost of the session, of the task, per phase with orchestrator / agents share, quota ratio) and, with side-panel, its part of the zone `cost` (phases outside the task, task total, session, ratio; above the prompt: `≈ total` of the task)
+- **quota**: the plugin reads the % of the weekly quota of the session (Claude subscription) and computes the ratio $ API / % of quota over all sessions -> % of quota and subscription cost of a task; without a subscription only the API prices are shown
+- **module** (`hooks/register.ts`): runs `collect_usage.py pane` at session start, at each end of turn, after a Bash `task-status` / `collect-usage` command, and when the label `task` (session-labels) or the phases (task-status) change; publishes `$.state` `{collect-usage, usage}` (contract in `types/index.d.ts`: cost of the session, of the task, per phase with orchestrator / agents share, quota ratio) and, with side-panel, the cost of the session and the quota ratio in the zone `usage` (under the quotas), phases outside the task and models without a price in the zone `cost` (above the prompt: `≈ total` of the task)
 - **collection**: besides the pane, the hooks `Stop` / `SessionEnd` (`hooks/hooks.json`) journal the session, so every session that loads the plugin is counted, panel or not; `export` also journals every session first
 - **bases**: measure in `collect-usage.db` in the plugin data dir (`$COLLECT_USAGE_DIR` to override; see [top README, Data and settings](../README.md#data-and-settings); back it up with plugin-backup); labels in the session-labels base (attached read-only, read through its views `labels_v1` and `sessions_v1`, written through its CLI); task state in the task-status base (through its CLI); both CLIs are found by `store.peer_cli` ($SESSION_LABELS_CLI / $TASK_STATUS_CLI, else `claude plugin list --json`, cached in meta), never through the PATH; `collect --hook` calls no peer
 
@@ -57,7 +56,7 @@ Install **plugin-backup**: collect-usage registers its `export DIR` / `import DI
 - `collect [--hook | transcript...]`: journals the new calls of every session (or of the given ones); `--hook` reads `transcript_path` on stdin (used by the `Stop` / `SessionEnd` hooks)
 - `export DIR` / `import DIR [--apply]` (DIR mandatory): daily totals as text (backup; `export` journals the new calls of every session first) / rebuild of the base from these files (new machine). Labels are not part of it: `session-labels export` / `import` handle `labels.tsv`; on a new machine run `session-labels import` before `collect-usage import` (the rows get their attribution from the labels). A `labels.tsv` given to `import` is skipped with a report line
 
-Example (values illustrative; the two last columns and the last line appear once the quota ratio is measured, else `quota ratio not calibrated yet: € at API prices only`):
+Example (values illustrative; the two last columns and the last line appear once the quota ratio is measured, else `quota ratio not calibrated yet: API prices only (€)`; columns in the currency of the options, here `€`):
 
 ```
 $ collect-usage --week --by project

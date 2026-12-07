@@ -21,8 +21,8 @@ earlier ones of its task), from quota.py (every session, at each quota point), f
 Stop / SessionEnd (hooks/hooks.json: the session, without the pane) and from `export DIR` (every session,
 run daily by plugin-backup). Task, phase and pass of a call: labels of its session in session-labels (written by
 session-labels from its resolvers, task-status giving its own, see store.py). Backup: plugin-backup runs
-`export DIR` / `import DIR` (registered by hooks/register.ts). Cost: API prices of prices.yaml, € rate and seat price of the
-options (options.py); % of the weekly quota and € of subscription once the quota ratio is calibrated (quota.py).
+`export DIR` / `import DIR` (registered by hooks/register.ts). Cost: API prices of prices.yaml, currency, rate and
+seat price of the options (options.py); % of the weekly quota and subscription once the quota ratio is calibrated (quota.py).
 """
 import argparse
 import json
@@ -43,10 +43,13 @@ import yaml_subset
 
 
 def load_prices():
-    """Return ({model prefix: 5 prices in $ per token} of prices.yaml, € for 1 $, seat € per month or 0) (options)."""
+    """Return ({model prefix: 5 prices in $ per token} of prices.yaml, currency for 1 $, seat price per month in the
+    currency or 0, currency) from the options: the rate counts only for a currency other than `$`."""
     data = yaml_subset.parse_yaml(yaml_subset.read(config.path("prices.yaml")))
     models = {model: [float(v) / 1e6 for v in values] for model, values in (data.get("models") or {}).items()}
-    return models, options.get("eurPerUsd") or 1.0, options.get("seatEurMonth") or 0.0
+    currency = options.get("currency").strip() or "$"
+    rate = 1.0 if currency == "$" else options.get("rate") or 1.0
+    return models, rate, options.get("seatPrice") or 0.0, currency
 
 
 def cost(sums, prices, unknown):
@@ -61,14 +64,15 @@ def cost(sums, prices, unknown):
     return total
 
 
-def converter(per_pct, eur, month):
-    """Return amounts(usd, prefix='') -> {eur, pct, subEur}: € at API prices and, once the quota ratio is calibrated
-    (per_pct = $ per % of the weekly quota), % of the weekly quota and € of subscription (keys prefixed: reworkEur...)."""
+def converter(per_pct, rate, month):
+    """Return amounts(usd, prefix='') -> {api, pct, sub}: API prices in the currency (rate = currency for 1 $) and,
+    once the quota ratio is calibrated (per_pct = $ per % of the weekly quota), % of the weekly quota and subscription
+    in the currency (month = seat price per month) (keys prefixed: reworkApi...)."""
     def amounts(usd, prefix=""):
-        values = {"eur": round(usd * eur, 2)}
+        values = {"api": round(usd * rate, 2)}
         if per_pct:
             pct = usd / per_pct
-            values.update(pct=round(pct, 3), subEur=round(pct / 100 * month / quota.WEEKS_PER_MONTH, 4))
+            values.update(pct=round(pct, 3), sub=round(pct / 100 * month / quota.WEEKS_PER_MONTH, 4))
         return {prefix + key[0].upper() + key[1:] if prefix else key: value for key, value in values.items()}
     return amounts
 
@@ -77,13 +81,14 @@ OUT_OF_PROFILE = {"_none": "No active phase", store.UNKNOWN: "Unknown phase"}
 
 
 def pane(session, transcript, point=None):
-    """Return the cost the pane shows for a session: {session: Amount, task?: {key, total: Amount, orchestrator,
-    agents, phases: [{key, label, extra?, ...Amount, orchestrator, agents}]}, ratio?: {usdPerPct, pct},
+    """Return the cost the pane shows for a session: {currency, rate, session: Amount, task?: {key, total: Amount,
+    orchestrator, agents, phases: [{key, label, extra?, ...Amount, orchestrator, agents}]}, ratio?: {usdPerPct, pct},
     unknown: [models without a price]}.
 
-    Amount = {eur, pct?, subEur?}: € at API prices and, once the quota ratio is calibrated, % of the weekly quota and
-    € of subscription; orchestrator / agents: € at API prices of the main session (hidden calls included) and of the
-    subagents. Phases of the task in the order of its profile, then the others; `_unknown` split by dispatch.py;
+    Amount = {api, pct?, sub?}: API prices in the currency and, once the quota ratio is calibrated, % of the weekly
+    quota and subscription in the currency; orchestrator / agents: API prices in the currency of the main session
+    (hidden calls included) and of the subagents; rate: currency for 1 $. Phases of the task in the order of its
+    profile, then the others; `_unknown` split by dispatch.py;
     `extra`: phase out of the state of the task (`_none`, `_unknown` left, phase removed from the profile).
     Side effects, never failing the pane: quota point (point = (pct, reset)), quota ratio refreshed (collects every
     session, see quota.refresh)."""
@@ -92,31 +97,31 @@ def pane(session, transcript, point=None):
         quota.sample(conn, point)
     except sqlite3.Error:
         pass
-    prices, eur, month = load_prices()
+    prices, rate, month, currency = load_prices()
     unknown = set()
     try:
         ratio = quota.refresh(conn, lambda sums: cost(sums, prices, set()))
     except (OSError, sqlite3.Error):
         ratio = None
     per_pct = (ratio or {}).get("usdPerPct")
-    amounts = converter(per_pct, eur, month)
+    amounts = converter(per_pct, rate, month)
     if transcript:
         usage.collect(conn, [transcript])
     sums = {}
     for model, *counters in conn.execute(f"SELECT model, {', '.join(f'SUM({c})' for c in store.COUNTERS)} FROM calls "
                                          "WHERE session = ? GROUP BY model", (session,)):
         sums[model] = counters
-    result = {"session": amounts(cost(sums, prices, unknown))}
+    result = {"currency": currency, "rate": rate, "session": amounts(cost(sums, prices, unknown))}
     key = store.labels_at(conn, session).get("task") if session else ""
     if key:
-        result["task"] = task_cost(conn, session, transcript, key, prices, eur, amounts, unknown)
+        result["task"] = task_cost(conn, session, transcript, key, prices, rate, amounts, unknown)
     if per_pct:
         result["ratio"] = {"usdPerPct": per_pct, "pct": ratio["pct"]}
     result["unknown"] = sorted(unknown)
     return result
 
 
-def task_cost(conn, session, transcript, key, prices, eur, amounts, unknown):
+def task_cost(conn, session, transcript, key, prices, rate, amounts, unknown):
     """Return the task part of pane() (see there)."""
     tracked = usage.track(conn, transcript, key)
     try:
@@ -137,9 +142,9 @@ def task_cost(conn, session, transcript, key, prices, eur, amounts, unknown):
         total, sub_total = total + usd, sub_total + sub
         phases.append({"key": phase, "label": labels.get(phase) or OUT_OF_PROFILE.get(phase, phase),
                        **({"extra": True} if phase not in states else {}), **amounts(usd),
-                       "orchestrator": round((usd - sub) * eur, 2), "agents": round(sub * eur, 2)})
-    return {"key": key, "total": amounts(total), "orchestrator": round((total - sub_total) * eur, 2),
-            "agents": round(sub_total * eur, 2), "phases": phases}
+                       "orchestrator": round((usd - sub) * rate, 2), "agents": round(sub * rate, 2)})
+    return {"key": key, "total": amounts(total), "orchestrator": round((total - sub_total) * rate, 2),
+            "agents": round(sub_total * rate, 2), "phases": phases}
 
 
 def collect(args):

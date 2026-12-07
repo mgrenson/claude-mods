@@ -1,10 +1,11 @@
 /**
- * An amount: € at API prices; once the quota ratio is calibrated, % of the weekly quota and € of subscription.
- * `text`: how to show it (`0.5 % · 0.03 €` once calibrated, else `1.20 €`).
+ * An amount in the currency of the options (`UsagePane.currency`): API prices; once the quota ratio is calibrated,
+ * % of the weekly quota and subscription. `text`: how to show it after the option `costAs` (`0.03 €`, `0.5 %`, else
+ * `1.20 € API`).
  */
-export type Amount = { eur: number; pct?: number; subEur?: number; text: string }
+export type Amount = { api: number; pct?: number; sub?: number; text: string }
 
-/** Cost of a phase; `orchestrator` / `agents`: € at API prices of the main session (hidden calls included) and of the subagents. */
+/** Cost of a phase; `orchestrator` / `agents`: API prices (in the currency) of the main session (hidden calls included) and of the subagents. */
 export type PhaseCost = Amount & {
   key: string
   label: string
@@ -25,6 +26,10 @@ export type QuotaRatio = { usdPerPct: number; pct: number }
  * task. Read by any plugin with $.state.get({ plugin: 'collect-usage', key: 'usage' }), followed by a state.set hook.
  */
 export type UsagePane = {
+  /** Symbol of the amounts (`$`, `€`...). */
+  currency?: string
+  /** Currency for 1 $ (1 for `$`). */
+  rate?: number
   session?: Amount
   task?: TaskCost
   ratio?: QuotaRatio
@@ -36,8 +41,9 @@ export type UsagePane = {
 // Contract of side-panel, declared here without a dependency: called softly (`try { await $.panel.section(...) } catch {}`).
 export type PanelTone = 'default' | 'dim' | 'inactive' | 'success' | 'warning' | 'error' | 'active' | 'accent' | 'pink' | 'lavender'
 export type PanelText = { text: string; tone?: PanelTone; isBold?: boolean }
+export type PanelRow = PanelText & { value: string; valueTone?: PanelTone }
 export type PanelBlock =
-  | { type: 'rows'; rows: (PanelText & { value: string })[] }
+  | { type: 'rows'; rows: PanelRow[] }
   | ({ type: 'text' } & PanelText)
 export type PanelSection = {
   id: string

@@ -693,7 +693,7 @@ class TestUsagePane(Base):
             {"ts": "2026-12-01T10:00:00Z", "session": "other", "model": MODEL, "usage": [0, 0, 0, 0, 1_000_000]}])
         eur = collect_usage.load_prices()[1]
         data = collect_usage.pane("s1", self.transcript, (7.5, 1800000000))
-        self.assertEqual(data, {"session": {"eur": round(20 * eur, 2)}, "unknown": ["mystery"]})
+        self.assertEqual(data, {"currency": "$", "rate": 1.0, "session": {"api": round(20 * eur, 2)}, "unknown": ["mystery"]})
         self.assertEqual(self.count("SELECT pct FROM samples"), 7.5)  # quota point of every session
 
     def test_task(self):
@@ -718,11 +718,11 @@ class TestUsagePane(Base):
                          [("analysis", "Analysis", False), ("implementation", "Implementation", False),
                           ("_none", "No active phase", True)])  # profile order, then the others
         analysis = task_["phases"][0]  # 20 + 10 + 1 $, and the subagent call of _unknown (20 $, reached phase)
-        self.assertEqual((analysis["eur"], analysis["pct"]), (round(51 * eur, 2), 25.5))
+        self.assertEqual((analysis["api"], analysis["pct"]), (round(51 * eur, 2), 25.5))
         self.assertEqual((analysis["orchestrator"], analysis["agents"]), (round(21 * eur, 2), round(30 * eur, 2)))
-        self.assertEqual((task_["total"]["eur"], task_["agents"]), (round(58 * eur, 2), round(30 * eur, 2)))
+        self.assertEqual((task_["total"]["api"], task_["agents"]), (round(58 * eur, 2), round(30 * eur, 2)))
         self.assertEqual(data["ratio"], {"usdPerPct": 2.0, "pct": 30})
-        self.assertEqual(data["session"]["eur"], round(58 * eur, 2))
+        self.assertEqual(data["session"]["api"], round(58 * eur, 2))
 
     def test_command(self):
         out = subprocess.run([sys.executable, os.path.join(store.HERE, "collect_usage.py"),
@@ -782,20 +782,20 @@ class TestReport(Base):
     def test_period(self):
         default = self.data()
         self.assertEqual((default["since"], default["until"]), ("2026-11-23", "2026-12-02"))
-        self.assertEqual(default["total"]["eur"], round(80 * self.eur, 2))
+        self.assertEqual(default["total"]["api"], round(80 * self.eur, 2))
         current = self.data("--month")
         self.assertEqual((current["since"], current["until"]), ("2026-12-01", "2026-12-31"))
         month = self.data("--month", "2026-11")
         self.assertEqual((month["since"], month["until"]), ("2026-11-01", "2026-11-30"))
-        self.assertEqual(month["rows"][0]["eur"], round(40 * self.eur, 2))
+        self.assertEqual(month["rows"][0]["api"], round(40 * self.eur, 2))
         week = self.data("--week", "2026-11-26")  # monday 23 .. sunday 29
         self.assertEqual((week["since"], week["until"]), ("2026-11-23", "2026-11-29"))
-        self.assertEqual(week["total"]["eur"], round(20 * self.eur, 2))
-        self.assertEqual(self.data("--since", "2026-11-30")["total"]["eur"], round(60 * self.eur, 2))
+        self.assertEqual(week["total"]["api"], round(20 * self.eur, 2))
+        self.assertEqual(self.data("--since", "2026-11-30")["total"]["api"], round(60 * self.eur, 2))
         everything = self.data("--until", "2026-12-01")
         self.assertEqual(everything["since"], "2026-11-23")
-        self.assertEqual(everything["total"]["eur"], round(80 * self.eur, 2))
-        self.assertEqual(everything["total"]["reworkEur"], round(20 * self.eur, 2))
+        self.assertEqual(everything["total"]["api"], round(80 * self.eur, 2))
+        self.assertEqual(everything["total"]["reworkApi"], round(20 * self.eur, 2))
         self.assertEqual(everything["unknown"], ["mystery"])
         with self.assertRaises(ValueError):
             report.run(self.conn, ["--since", "2026-12-05", "--until", "2026-12-01"], self.today)
@@ -818,7 +818,7 @@ class TestReport(Base):
         store.insert_calls(self.conn, [
             {"ts": "2026-12-01T12:00:00Z", "session": "r2", "agent": a, "model": MODEL, "usage": [0, 0, 0, 0, 1_000_000]}
             for a in ("Explore:a1", "Explore:a2", "_hidden", "x9")])
-        rows = {r["keys"]["agent"]: r["eur"] for r in self.data("--since", "2026-11-01", "--by", "agent")["rows"]}
+        rows = {r["keys"]["agent"]: r["api"] for r in self.data("--since", "2026-11-01", "--by", "agent")["rows"]}
         self.assertEqual(rows, {"main": round(80 * self.eur, 2), "Explore": round(40 * self.eur, 2),
                                 "_hidden": round(20 * self.eur, 2), "agent": round(20 * self.eur, 2)})
         rows = self.data("--since", "2026-11-01", "--by", "task")["rows"]
@@ -847,10 +847,10 @@ class TestReport(Base):
             {"ts": "2026-12-01T13:00:00Z", "session": "r4", "model": MODEL, "usage": [0, 0, 0, 0, 1_000_000]}])
         self.seed_labels([("free", "", "project", "perso/x"), ("r1", "", "project", "label/lost")],
                             "session-name")
-        rows = {r["keys"]["project"]: r["eur"] for r in self.data("--since", "2026-11-01")["rows"]}
+        rows = {r["keys"]["project"]: r["api"] for r in self.data("--since", "2026-11-01")["rows"]}
         self.assertEqual(rows, {"a/b/c": round(40 * self.eur, 2), "perso/x": round(20 * self.eur, 2),
                                 "(none)": round(60 * self.eur, 2)})  # parent of the task: finer than the project
-        self.assertEqual(self.data("--project", "perso")["total"]["eur"], round(20 * self.eur, 2))
+        self.assertEqual(self.data("--project", "perso")["total"]["api"], round(20 * self.eur, 2))
 
     def test_unassigned(self):
         transcript = f"{self.dir}/projects/p/r4.jsonl"
@@ -866,8 +866,8 @@ class TestReport(Base):
         data = self.data("--month", "--unassigned")
         self.assertEqual([(r["session"], r["title"], r["cwd"]) for r in data["rows"]],
                          [("r4", "old one", "~/x"), ("free", "", "")])  # r2: file; named: project
-        self.assertEqual(data["rows"][0]["eur"], round(40 * self.eur, 2))
-        self.assertEqual(data["total"]["eur"], round(50 * self.eur, 2))
+        self.assertEqual(data["rows"][0]["api"], round(40 * self.eur, 2))
+        self.assertEqual(data["total"]["api"], round(50 * self.eur, 2))
         self.assertLess(data["rows"][0]["first"], data["rows"][0]["last"])
         out = report.run(self.conn, ["--month", "--unassigned"], self.today)
         self.assertIn("old one", out)
@@ -877,11 +877,11 @@ class TestReport(Base):
         self.seed_labels([("r2", "", "project", "a/bc")], "test")
         only = self.data("--since", "2026-11-01", "--project", "a/b")  # a/b/c in, a/bc out
         self.assertEqual([(r["keys"]["project"], r["share"]) for r in only["rows"]], [("a/b/c", 100.0)])
-        self.assertEqual(only["total"]["eur"], round(40 * self.eur, 2))
+        self.assertEqual(only["total"]["api"], round(40 * self.eur, 2))
         self.assertEqual(only["projects"], ["a/b"])
         both = self.data("--since", "2026-11-01", "--project", "a/b/, a/bc", "--by", "project:1")
         self.assertEqual([r["keys"]["project"] for r in both["rows"]], ["a"])
-        self.assertEqual(both["total"]["eur"], round(80 * self.eur, 2))
+        self.assertEqual(both["total"]["api"], round(80 * self.eur, 2))
         self.assertIn("projects a/b", report.run(self.conn, ["--month", "--project", "a/b"], self.today))
 
     def test_quota_columns(self):
@@ -891,9 +891,9 @@ class TestReport(Base):
         store.set_meta(self.conn, "quota.ratio", {"usdPerPct": 2.0, "pct": 30, "usd": 60, "at": 1_764_000_000})
         total = self.data("--month")["total"]
         self.assertEqual(total["pct"], 20.0)  # 40 $ / 2 $ per %
-        self.assertEqual(total["subEur"], round(20 / 100 * collect_usage.load_prices()[2] / quota.WEEKS_PER_MONTH, 4))
+        self.assertEqual(total["sub"], round(20 / 100 * collect_usage.load_prices()[2] / quota.WEEKS_PER_MONTH, 4))
         out = report.run(self.conn, ["--month", "--by", "project"], self.today)
-        self.assertIn("€ API  € sub  % weekly  distribution", out)
+        self.assertIn("$ API  $ sub  % weekly  distribution", out)
         self.assertIn("1 % of weekly quota ≈ 2.00 $ API (measured over 30 %", out)
 
 

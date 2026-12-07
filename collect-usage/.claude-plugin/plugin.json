@@ -1,6 +1,6 @@
 {
   "name": "collect-usage",
-  "version": "0.9.6",
+  "version": "0.10.0",
   "description": "Token usage of every session (CLI collect-usage: journal, reports, quota ratio); cost of the session and of its task published for side-panel / task-status",
   "types": "./types/index.d.ts",
   "dependencies": [
@@ -8,35 +8,34 @@
     "task-status"
   ],
   "userConfig": {
-    "eurPerUsd": {
+    "costAs": {
+      "type": "string",
+      "title": "Usage: Amounts as",
+      "options": [
+        "subscription",
+        "quota",
+        "api"
+      ],
+      "default": "subscription",
+      "description": "Show amounts as subscription cost (seat price x % of the weekly quota), % of the weekly quota, or cost at API prices? The first two need the quota ratio: API prices until it is measured."
+    },
+    "currency": {
+      "type": "string",
+      "title": "Usage: Currency",
+      "default": "$",
+      "description": "Currency symbol of the amounts ($, €...). The API prices are in $: another currency uses the rate."
+    },
+    "rate": {
       "type": "number",
-      "title": "Usage: € for 1 $",
-      "description": "How many € is 1 $? Converts the API prices (in $) into €.",
-      "default": 0.917
+      "title": "Usage: Rate (currency for 1 $)",
+      "default": 1,
+      "description": "How much of your currency is 1 $? Used only when the currency is not $."
     },
-    "seatEurMonth": {
+    "seatPrice": {
       "type": "number",
-      "title": "Usage: Seat price (€ per month)",
-      "description": "What does your Claude seat cost per month, in €? Turns the % of the weekly quota into € of subscription.",
-      "default": 22
-    },
-    "showWeeklyPct": {
-      "type": "boolean",
-      "title": "Usage: % of the weekly quota",
-      "default": true,
-      "description": "Show amounts as % of the weekly quota (once the quota ratio is measured)?"
-    },
-    "showSeatCost": {
-      "type": "boolean",
-      "title": "Usage: Subscription cost",
-      "default": true,
-      "description": "Show amounts as € of subscription (seat price x % of the quota, once the quota ratio is measured)?"
-    },
-    "showApiCost": {
-      "type": "boolean",
-      "title": "Usage: API cost",
-      "default": false,
-      "description": "Show amounts as € at API prices? Shown anyway when nothing else can be (quota ratio not measured yet, or the two others off)."
+      "title": "Usage: Seat price per month",
+      "default": 20,
+      "description": "What does your Claude seat cost per month, in your currency? Turns the % of the weekly quota into subscription cost."
     }
   }
 }

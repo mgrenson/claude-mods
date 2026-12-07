@@ -44,14 +44,15 @@ class TestConfig(unittest.TestCase):
         self.assertEqual(collect_usage.load_prices()[0], {"m": [1e-6, 2e-6, 3e-6, 4e-6, 5e-6]})
 
     def test_options(self):
-        self.assertEqual(options.get("eurPerUsd"), 0.917)  # default of plugin.json
-        self.assertIs(options.get("showApiCost"), False)
+        self.assertEqual((options.get("costAs"), options.get("currency")), ("subscription", "$"))  # defaults of plugin.json
+        self.assertEqual(collect_usage.load_prices()[1:], (1.0, 20.0, "$"))
         self.write("settings.json", json.dumps({"pluginConfigs": {"collect-usage@m": {"options": {
-            "eurPerUsd": 0.5, "showApiCost": True}}}}))
-        self.assertEqual((options.get("eurPerUsd"), options.get("showApiCost")), (0.5, True))
-        self.assertEqual(collect_usage.load_prices()[1:], (0.5, 22.0))
-        with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_OPTION_EURPERUSD": "2", "CLAUDE_PLUGIN_OPTION_SHOWAPICOST": "false"}):
-            self.assertEqual((options.get("eurPerUsd"), options.get("showApiCost")), (2.0, False))
+            "rate": 0.5, "seatPrice": 22}}}}))
+        self.assertEqual(collect_usage.load_prices()[1:], (1.0, 22.0, "$"))  # the rate counts only for another currency
+        with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_OPTION_CURRENCY": "€"}):
+            self.assertEqual(collect_usage.load_prices()[1:], (0.5, 22.0, "€"))
+        with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_OPTION_RATE": "2", "CLAUDE_PLUGIN_OPTION_CURRENCY": " "}):
+            self.assertEqual(collect_usage.load_prices()[1:], (1.0, 22.0, "$"))  # blank currency -> $
         with self.assertRaises(KeyError):
             options.get("nope")
 

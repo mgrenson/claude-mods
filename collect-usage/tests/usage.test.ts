@@ -1,83 +1,83 @@
 import { expect, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 
-import { fromOptions, refresh, register, sectionOf, withText } from '../hooks/register'
+import { fromOptions, refresh, register, sectionsOf, withText } from '../hooks/register'
 import type { Display } from '../hooks/register'
 
-// What collect_usage.py pane prints for a task, quota ratio calibrated.
+// What collect_usage.py pane prints for a task, quota ratio calibrated, in € (rate 0.92).
 const RAW = {
-  session: { eur: 1.4, pct: 0.524, subEur: 0.0265 },
+  currency: '€',
+  rate: 0.92,
+  session: { api: 1.4, pct: 0.524, sub: 0.0265 },
   task: {
     key: 'shared/composants-usage',
-    total: { eur: 43.04, pct: 16.092, subEur: 0.8138 },
+    total: { api: 43.04, pct: 16.092, sub: 0.8138 },
     orchestrator: 40.03,
     agents: 3.01,
     phases: [
-      { key: 'analysis', label: 'Analysis', eur: 2.46, pct: 0.921, subEur: 0.0466, orchestrator: 2.45, agents: 0.01 },
-      { key: 'implementation', label: 'Implementation', eur: 40.57, pct: 15.171, subEur: 0.7654, orchestrator: 37.57, agents: 3 },
-      { key: '_none', label: 'No active phase', extra: true, eur: 0.01, pct: 0.004, subEur: 0.0002, orchestrator: 0.01, agents: 0 },
+      { key: 'analysis', label: 'Analysis', api: 2.46, pct: 0.921, sub: 0.0466, orchestrator: 2.45, agents: 0.01 },
+      { key: 'implementation', label: 'Implementation', api: 40.57, pct: 15.171, sub: 0.7654, orchestrator: 37.57, agents: 3 },
+      { key: '_none', label: 'No active phase', extra: true, api: 0.01, pct: 0.004, sub: 0.0002, orchestrator: 0.01, agents: 0 },
     ],
   },
   ratio: { usdPerPct: 2.9164, pct: 70 },
   unknown: ['mystery'],
 }
 
-test('amounts get their text: % of quota and € of subscription once calibrated, else € API', () => {
+const as = (costAs: Display['costAs']): Display => ({ costAs })
+
+test('amounts get one text after costAs: subscription (default), % of quota, API prices; API prices until calibrated', () => {
   const usage = withText(RAW)
-  expect(usage.session?.text).toBe('0.5 % · 0.03 €')
-  expect(usage.task?.total.text).toBe('16 % · 0.81 €')
-  expect(usage.task?.phases.map(phase => phase.text)).toEqual(['0.9 % · 0.05 €', '15 % · 0.77 €', '<0.1 % · <0.01 €'])
-  expect(withText({ session: { eur: 1.234 }, unknown: [] })).toEqual({ session: { eur: 1.234, text: '1.23 € API' }, unknown: [] })
+  expect(usage.session?.text).toBe('0.03 €')
+  expect(usage.task?.total.text).toBe('0.81 €')
+  expect(usage.task?.phases.map(phase => phase.text)).toEqual(['0.05 €', '0.77 €', '<0.01 €'])
+  expect(withText(RAW, as('quota')).task?.phases.map(phase => phase.text)).toEqual(['0.9 %', '15 %', '<0.1 %'])
+  expect(withText(RAW, as('api')).task?.total.text).toBe('43.04 € API')
+  for (const costAs of ['subscription', 'quota', 'api'] as const) {
+    expect(withText({ session: { api: 1.234 }, unknown: [] }, as(costAs))).toEqual({ currency: '$', session: { api: 1.234, text: '1.23 $ API' }, unknown: [] })
+  }
 })
 
-test('zone cost: phases out of the task, total, session, ratio, models without a price', () => {
-  const section = sectionOf(withText(RAW))
-  expect(section.zone).toBe('cost')
-  expect(section.blocks).toEqual([
-    {
+test('zone usage: session then quota ratio (in the currency); zone cost: phases out of the task, models without a price', () => {
+  const [session, cost] = sectionsOf(withText(RAW))
+  expect(session).toEqual({
+    id: 'collect-usage-session',
+    zone: 'usage',
+    order: 1,
+    blocks: [{
       type: 'rows',
       rows: [
-        { text: '  No active phase', tone: 'dim', value: '<0.1 % · <0.01 €' },
-        { text: 'Task', isBold: true, value: '≈ 16 % · 0.81 €' },
-        { text: 'Session', tone: 'dim', value: '≈ 0.5 % · 0.03 €' },
+        { text: 'Session', tone: 'dim', value: '≈ 0.03 €', valueTone: 'default' },
+        { text: '', tone: 'dim', value: '1 % of quota ≈ 2.68 € API (over 70 %)' },
       ],
-    },
-    { type: 'text', text: '1 % of quota ≈ 2.92 $ API (measured over 70 %)', tone: 'dim' },
+    }],
+  })
+  expect(cost?.zone).toBe('cost')
+  expect(cost?.blocks).toEqual([
+    { type: 'rows', rows: [{ text: 'No active phase', tone: 'dim', value: '≈ <0.01 €', valueTone: 'default' }] },
     { type: 'text', text: 'No price for mystery (prices.yaml)', tone: 'warning' },
   ])
-  expect(section.inline).toEqual({ zone: 'line', blocks: [{ type: 'text', text: '≈ 16 % · 0.81 €', tone: 'dim' }] })
+  expect(cost?.inline).toEqual({ zone: 'line', blocks: [{ type: 'text', text: '≈ 0.81 €', tone: 'dim' }] })
 })
 
-test('options: each part of an amount on its own; € API when nothing else can be shown', () => {
-  const only = (options: Partial<Display>) => withText(RAW, { showWeeklyPct: false, showSeatCost: false, showApiCost: false, ...options }).task?.total.text
-  expect(only({ showWeeklyPct: true })).toBe('16 %')
-  expect(only({ showSeatCost: true })).toBe('0.81 €')
-  expect(only({ showApiCost: true })).toBe('43.04 € API')
-  expect(only({})).toBe('43.04 € API')
-  expect(only({ showWeeklyPct: true, showSeatCost: true, showApiCost: true })).toBe('16 % · 0.81 € · 43.04 € API')
-  // € API only: no quota ratio line.
-  const api: Display = { showWeeklyPct: false, showSeatCost: false, showApiCost: true }
-  const euro = sectionOf(withText(RAW, api), api)
-  expect(euro.blocks[0]).toEqual({
-    type: 'rows',
-    rows: [
-      { text: '  No active phase', tone: 'dim', value: '0.01 € API' },
-      { text: 'Task', isBold: true, value: '≈ 43.04 € API' },
-      { text: 'Session', tone: 'dim', value: '≈ 1.40 € API' },
-    ],
+test('API prices: no quota ratio row; options read costAs, a wrong value keeps the default', () => {
+  const [session] = sectionsOf(withText(RAW, as('api')), as('api'))
+  expect(session?.blocks).toEqual([{ type: 'rows', rows: [{ text: 'Session', tone: 'dim', value: '≈ 1.40 € API', valueTone: 'default' }] }])
+  expect(fromOptions({ costAs: 'quota', currency: '€' })).toEqual({
+    display: { costAs: 'quota' },
+    env: { CLAUDE_PLUGIN_OPTION_COSTAS: 'quota', CLAUDE_PLUGIN_OPTION_CURRENCY: '€' },
   })
-  expect(euro.blocks.some(block => block.type === 'text' && block.text.startsWith('1 % of quota'))).toBe(false)
-  expect(fromOptions({ showApiCost: true, eurPerUsd: 0.9 })).toEqual({
-    display: { showWeeklyPct: true, showSeatCost: true, showApiCost: true },
-    env: { CLAUDE_PLUGIN_OPTION_SHOWAPICOST: 'true', CLAUDE_PLUGIN_OPTION_EURPERUSD: '0.9' },
-  })
+  expect(fromOptions({ costAs: 'nope' }).display).toEqual({ costAs: 'subscription' })
 })
 
-test('without a task: the session only, nothing inline; an error is shown', () => {
-  const section = sectionOf(withText({ session: { eur: 2 }, unknown: [] }))
-  expect(section.blocks).toEqual([{ type: 'rows', rows: [{ text: 'Session', tone: 'dim', value: '≈ 2.00 € API' }] }])
-  expect(section.inline).toBeUndefined()
-  expect(sectionOf({ error: 'boom' }).blocks).toEqual([{ type: 'text', text: 'boom', tone: 'error' }])
+test('without a task: the session only, nothing in the zone cost nor inline; an error goes to the zone cost', () => {
+  const [session, cost] = sectionsOf(withText({ session: { api: 2 }, unknown: [] }))
+  expect(session?.blocks).toEqual([{ type: 'rows', rows: [{ text: 'Session', tone: 'dim', value: '≈ 2.00 $ API', valueTone: 'default' }] }])
+  expect(cost?.blocks).toEqual([])
+  expect(cost?.inline).toBeUndefined()
+  const [none, failed] = sectionsOf({ error: 'boom' })
+  expect(none?.blocks).toEqual([])
+  expect(failed?.blocks).toEqual([{ type: 'text', text: 'boom', tone: 'error' }])
 })
 
 type Run = { exitCode: number; stdout: string; stderr: string }
@@ -113,8 +113,8 @@ test('at session start the cost is read with the quota point and published, side
   expect(calls[0]?.env?.COLLECT_USAGE_QUOTA).toBe(`12.5 ${Date.parse('2026-12-07T00:00:00Z') / 1000}`)
   expect(calls[0]?.env?.SESSION_LABELS_CLI).toBe('') // peers absent: no lookup on the Python side
   expect(calls[0]?.env?.TASK_STATUS_CLI).toBe('')
-  expect(calls[0]?.env?.CLAUDE_PLUGIN_OPTION_EURPERUSD).toBe('0.917') // options of plugin.json, for options.py
-  expect((state.get('collect-usage/usage') as { task?: { total: { text: string } } }).task?.total.text).toBe('16 % · 0.81 €')
+  expect(calls[0]?.env?.CLAUDE_PLUGIN_OPTION_COSTAS).toBe('subscription') // options of plugin.json, for options.py
+  expect((state.get('collect-usage/usage') as { task?: { total: { text: string } } }).task?.total.text).toBe('0.81 €')
 })
 
 test('a broken output is published as an error', async ($, on) => {

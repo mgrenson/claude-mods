@@ -4,7 +4,7 @@ One layer, plus three separate plugins for labels, task state and the panel:
 
 | layer | files | role |
 |---|---|---|
-| usage (collect-usage) | `collect_usage.py`, `usage.py`, `quota.py`, `store.py`, `plugin_data.py`, `report.py`, `dispatch.py`, `export.py`, `status.py` (task-status reader), `options.py`, `config.py`, `yaml_subset.py`, `hooks/register.ts`, `hooks/hooks.json`, `bin/collect-usage`, `prices.yaml` | collection of every session, costs, totals, export / import; module: published cost (`$.state` `usage`, zone `cost` of side-panel) |
+| usage (collect-usage) | `collect_usage.py`, `usage.py`, `quota.py`, `store.py`, `plugin_data.py`, `report.py`, `dispatch.py`, `export.py`, `status.py` (task-status reader), `options.py`, `config.py`, `yaml_subset.py`, `hooks/register.ts`, `hooks/hooks.json`, `bin/collect-usage`, `prices.yaml` | collection of every session, costs, totals, export / import; module: published cost (`$.state` `usage`, zones `usage` and `cost` of side-panel) |
 | labels (plugin **session-labels**, `../session-labels/`) | `session_labels.py`, `resolvers/`, `bin/session-labels`, hooks | what each session works on, per time range (`task`, `file`, `phase`, `pass`, `project`...), titles, carry-over after `/clear` |
 | task state (plugin **task-status**, `../task-status/`) | `task_status.py`, `bin/task-status`, `profiles/`, skill, hook, module | registry of tasks, phases, fields, events; resolver giving `task` / `phase` / `pass` to session-labels; `/task` and task sections in side-panel |
 | panel (plugin **side-panel**, `../side-panel/`) | `hooks/register.tsx` | Pane, `$.panel` (zones filled by the other plugins), session section |
@@ -63,8 +63,8 @@ flowchart LR
 3. **Quota**: quota point noted for any session, with or without a task; ratio $ API / % recomputed at most once a minute across all sessions (`quota.refresh`, collection of all sessions for 5 s at most, under a lease).
 4. **Tokens**: new calls of the session collected; session cost = its calls; with a label `task`, `usage.track` also collects the earlier sessions of the task and sums per phase / model, with the subagents share (`store.totals`, column `agent`).
 5. **Task**: `task-status show` gives profile, phases and file; `_unknown` split by `dispatch.py` (same shares for subagents); phases in profile order, `extra` for those outside the task state. 
-6. **Publication**: `$.state` `{collect-usage, usage}` (amounts + their text: parts chosen by the options among `%`, `€` of subscription (once the ratio is calibrated) and `€ API`, `€ API` alone by default), written only when it changes.
-7. **Zone `cost`** (with side-panel, soft call): phases outside the task, task total, session, ratio (if `%` or the subscription amount is shown), models without a price; above the prompt: `≈ total` of the task.
+6. **Publication**: `$.state` `{collect-usage, usage}` (amounts in the currency of the options + their text: one form after `costAs`, subscription or `%` once the ratio is calibrated, else `... API`), written only when it changes.
+7. **Zones of side-panel** (soft call): `usage` (section `collect-usage-session`, after the quotas): Session, then the quota ratio (with `costAs` `subscription` / `quota`); `cost` (section `usage`): phases outside the task, models without a price, error; above the prompt: `≈ total` of the task.
 8. **Phases**: task-status hears the `state.set` and pushes its sections again with, per phase, the amount and an orchestrator (orange) / agents (lavender) bar, and a legend above.
 
 ## CLI and backup

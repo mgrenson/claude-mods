@@ -88,7 +88,7 @@ flowchart LR
 6. They publish `pane` and `usage`, readable by other plugins (status line, session-labels-odoo for `flow`...).
 7. **Sections**: `sectionsOf(pane)` builds one contribution per zone, under the ids `task-head`, `task-status`,
    `task-pills`, `task-links`, `task-next` and `task-details`. Those no longer needed are removed. Done only when
-   side-panel is loaded: a soft call checks it. collect-usage pushes its `usage` section (zone `cost`). Each one pushes
+   side-panel is loaded: a soft call checks it. collect-usage pushes its `collect-usage-session` section (zone `usage`) and its `usage` section (zone `cost`). Each one pushes
    again only when its sections changed.
 8. **Drawing**: side-panel sorts the sections by zone then by `order` and draws them. The `session` section reads
    `now` at render time, so the drawing follows on its own.

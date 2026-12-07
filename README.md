@@ -133,7 +133,7 @@ Plugin options (`userConfig`): asked when installing from `/plugin`, changed by 
 
 | plugin | prefix | options |
 |---|---|---|
-| collect-usage | `Usage:` | `eurPerUsd`, `seatEurMonth`, `showWeeklyPct`, `showSeatCost`, `showApiCost` |
+| collect-usage | `Usage:` | `costAs`, `currency`, `rate`, `seatPrice` |
 | task-status | `Task:` | `barScale`, `showAgentSplit`, `showPills`, `showNext`, `showLinks`, `showDescription` |
 | plugin-backup | `Backup:` | `backupDir`, `afterCommand` |
 | side-panel | `Panel:` | `showFolder`, `showBranch`, `showModel`, `showLabel<Key>`, `showUsage`, `ctxWarnK`, `ctxAlertK`, `quotaWarnPct`, `quotaAlertPct` |
