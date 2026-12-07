@@ -1,6 +1,54 @@
 # odoo-ps-mods
 
-Claude Code plugins that track what each session works on, the state of its task and what it costs, shown in a pane beside the chat, plus a backup of their data. Marketplace folder `odoo-ps-mods` (`.claude-plugin/marketplace.json`), installed from a clone of this repository, read in place.
+Claude Code plugins that answer three questions about every session: **what is it working on, where is its task at, and what does it cost**. The answers are shown in a pane beside the chat and kept in local bases for reports. Marketplace `odoo-ps-mods` (`.claude-plugin/marketplace.json`).
+
+## Why
+
+With several Claude Code sessions open all day (a client task here, a quick check there, a tool being fixed in a third terminal), a few things get lost:
+
+- which session is on which task, and at which step of it (analysis, implementation, review...)
+- what a task really cost: tokens of the main conversation plus its agents, across several sessions and `/clear`
+- the share of the weekly quota already spent, and on what
+- a task file that should not be the only place where its state lives: some sessions have no file at all, and they still count
+
+These plugins keep that state outside the conversation, so it survives `/clear`, restarts and sessions that change subject.
+
+## Approach
+
+- **measure apart from meaning**: collect-usage reads the transcripts of *every* session and counts tokens per call, without knowing anything about tasks. What a session is about comes from somewhere else
+- **labels per time range**: session-labels puts `key=value` labels on a session, valid from a given time (`project=odoo/acme`, `task=odoo/acme/4321`, `phase=analysis`). A session that switches task at 15:00 is counted on the first task before and on the second after. A label fixed later (a `/rename`, a manual correction) applies backwards, without reading the transcripts again
+- **labels come from resolvers**: small commands that look at the session (its name, folder, git branch, task) and answer labels. The built-in one reads the session name; others are added by plugins (task-status, session-labels-odoo)
+- **one plugin, one job, its own data**: a plugin writes only to its own base and publishes what the others may read. Every plugin works alone; a missing peer means less shown, never an error. You install only what you need
+
+Example: you start `claude -n "[4321] acme : dev - fix filter"`. The Odoo resolver reads that name and answers `project=odoo/acme`, `task=odoo/acme/4321` (plus `activity` and `subject`); task-status knows the task is in `implementation`, so `phase=implementation` is set too. Each call of the session (and of its agents) is then counted on project `odoo/acme`, task `odoo/acme/4321`, phase `implementation`. The pane shows the phases with their cost; `collect-usage --week --by project` gives the totals.
+
+## Which plugins for what
+
+| I want... | install | what it adds to the pane |
+|---|---|---|
+| a pane beside the chat with the session title, folder, branch, model | side-panel | the base section |
+| to know what each session works on, and fix it by hand when needed | session-labels | labels under the title |
+| the cost of my sessions and of my tasks, the % of the weekly quota | collect-usage (brings session-labels, task-status) | session / task cost, cost per phase |
+| to follow the phases of a task, what I wait for, the next action | task-status (brings session-labels) | title, phases with progress, pills, next action |
+| the state of the GitHub PR of the session | gh-pr (needs `gh`) | PR link and state pill; with task-status, sets the review phases |
+| not to lose the bases (uninstall, new machine) | plugin-backup | - |
+| Odoo PS client tasks: client, version, branch, odoo.com links, PS phases | session-labels-odoo, task-status-odoo-ps | Odoo section, PS phases |
+
+A good start is the generic set (level 1 of the Quick start below); add the Odoo plugins when you work on Odoo PS tasks.
+
+## What the pane looks like
+
+<!-- TODO screenshots, in docs/img/, one per state:
+  1. side-panel alone: title, folder, branch, model
+  2. labels, no task
+  3. task without phases (profile with no phase)
+  4. task with phases in progress: cost bars main conversation / agents, pills, next action
+  5. KO and new pass of a phase
+  6. Odoo session: client, links, local URL
+  7. PR followed (gh-pr)
+-->
+
+Screenshots coming. Until then, the zones of the pane are drawn in the [side-panel README](side-panel/README.md#what-it-shows).
 
 ## Prerequisites
 
