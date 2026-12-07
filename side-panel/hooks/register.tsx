@@ -18,6 +18,8 @@ type Context = { title?: string; labels?: Record<string, string> }
 // Inline (main screen, above the prompt): compact rows; docked (fullscreen layout): a column beside the chat.
 // Dock: about a third of a wide terminal (the engine caps it at 45%), drawn on the chat's own background.
 const OPEN = { id: PANE, title: 'Session', rows: 6, columns: 64, backgroundColor: 'transparent' } as const
+// Drawn across the width between two zones of the docked pane.
+const RULE = '─'
 const ACTIVE = '#2979ff' // electric blue: the orange of warnings stays for what needs attention
 const COLORS: Record<PanelTone, string | undefined> = {
   default: undefined,
@@ -277,11 +279,12 @@ export const register: Register = (on, options) => {
         </Box>
       )
     }
-    // One gap between zones; the sections of a zone follow each other (title then meta, links of several plugins).
+    // A dim rule between zones; the sections of a zone follow each other (title then meta, links of several plugins).
     return (
-      <Box flexDirection="column" gap={1}>
-        {byZone(all.filter(one => one.blocks.length)).map(zone => (
+      <Box flexDirection="column">
+        {byZone(all.filter(one => one.blocks.length)).map((zone, at) => (
           <Box flexDirection="column">
+            {at > 0 && <Text dimColor>{RULE.repeat(width)}</Text>}
             {zone.map(one => (
               <Box flexDirection="column">
                 {one.title && <Text bold dimColor>{one.title}</Text>}

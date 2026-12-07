@@ -121,8 +121,8 @@ Above the prompt (classic mode):
 Dotted leaders, bars and legends are drawn full screen only. Apart from the usage line, the `session` section has nothing
 above the prompt: a session without a task shows only that line.
 
-Sections of the same zone follow each other without a blank line (title then meta, links of several plugins); a blank
-line separates the zones.
+Sections of the same zone follow each other without a blank line (title then meta, links of several plugins); a dim
+rule across the width separates the zones.
 
 ## Odoo and GitHub
 

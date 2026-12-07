@@ -181,6 +181,8 @@ test('docked, the zones are drawn in order with their blocks', async ($, on) => 
     expect((await ui.find({ type: 'Text', text: /^project$/ }))?.text).toBe('project')
     expect((await ui.find({ type: 'Text', text: /^22.84/ }))?.text).toBe('22.84 $')
     expect((await ui.find({ type: 'Text', text: /^agents$/ }))?.text).toBe('agents')
+    // One rule between two zones (session, head, status, cost, next, somewhere), across the width
+    expect((await ui.findAll({ type: 'Text', text: /^─{60}$/ })).length).toBe(5)
     await ui.unmount()
   }
 })

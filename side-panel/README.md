@@ -19,28 +19,28 @@ Claude Code plugin (TypeScript module only): a pane beside the chat, opened in *
 - **pushed sections**, laid out by side-panel in zones; a plugin only picks its zone:
   - docked (fullscreen layout), in this order: `session`, `head` (title, meta), `links`, `status` (pills, progress, phases), `cost`, `next`, `details`; unknown zone at the end; within a zone, by `order`
   - inline (above the prompt), first a row drawn by side-panel itself, never cut: folder, model and usage (below), then `top` (rows of their own: phases), `line` (one wrapping row shared by every plugin: pills, count, cost, links, meta), `bottom` (next action, cut to one row); the base section adds nothing else there; with `showUsage` off, a session without a task shows nothing above the prompt
-  - leaders, bars and legends: docked only; the sections of a zone follow each other, one blank row between zones
+  - leaders, bars and legends: docked only; the sections of a zone follow each other, a dim rule across the width between zones
 - closed by hand: stays closed for the session; `/panel` opens it again
 
-What you see, docked, with task-status, gh-pr and collect-usage installed (zones from top to bottom, one blank row between them; illustration):
+What you see, docked, with task-status, gh-pr and collect-usage installed (zones from top to bottom, a dim rule between them; illustration):
 
 ```
 Fix the recurring filter                       session   title of the session
 ~/work/acme · main · claude-opus-5-5                     folder · branch · model
 project   acme                                           labels valid now
-
+──────────────────────────────────────────────
                                                head      task title (task-status): only when the session has no title
-
+──────────────────────────────────────────────
 PR  ↗ my-repo #12                              links     PR link, then its state pill (gh-pr)
 
 [ Approved ]
-
+──────────────────────────────────────────────
 [ Your turn ]               2/4                status    pills and count, progress bar, phases
 ✓ Analysis ······················ 1.20 €
 ◆ Implementation ················ 0.80 €
-
+──────────────────────────────────────────────
 Total 2.00 €                                   cost      collect-usage
-
+──────────────────────────────────────────────
 ▸ Next                                         next      framed next action
 ```
 
