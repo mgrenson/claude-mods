@@ -511,18 +511,29 @@ def context(conn, *args, stdin=None):
 
 
 def context_db(conn, ask=True):
-    """Return the path of the session-labels base: the one kept in meta while it exists, else asked to its CLI
-    (`session-labels db`, which creates it; not when ask is false), or ''."""
-    path = get_meta(conn, "context.db")
-    if path and os.path.isfile(path):
-        return path
+    """Return the path of the session-labels base: the one kept in meta while it exists and the list of installed
+    plugins is not newer than meta context.db.at (a reinstall can move the data folder), else asked to its CLI
+    (`session-labels db`, which creates it; not when ask is false: the kept path while it exists), or ''."""
+    kept = get_meta(conn, "context.db")
+    if kept and not os.path.isfile(kept):
+        kept = ""
+    if kept and not ask:
+        return kept
+    if kept:
+        try:
+            changed = os.stat(os.path.expanduser(PLUGINS_FILE)).st_mtime > float(get_meta(conn, "context.db.at") or 0)
+        except (OSError, ValueError):
+            changed = False  # file absent: no check
+        if not changed:
+            return kept
     if not ask:
         return ""
     try:
         path = context(conn, "db").strip()
     except OSError:
-        return ""
+        return kept
     conn.execute("INSERT OR REPLACE INTO meta VALUES ('context.db', ?)", (path,))
+    conn.execute("INSERT OR REPLACE INTO meta VALUES ('context.db.at', ?)", (str(time.time()),))
     return path
 
 def session_labels(conn, session, ts=None, starts=False, origins=False):

@@ -37,7 +37,7 @@ A base whose `version` is older than `VERSION` is refused (`RuntimeError`: migra
 | `fields` | `task, name, value` | `COMMON_FIELDS` (waiting, next, due, project) + `fields` of the profile (flow, pr...) |
 | `events` | `task, ts, session, name, value, origin` | every change: `created`, `phase:<k>`, `pass:<k>` (phase active again, value = why: `reprise`), fields, `title`, `file`, `closed`, `github` (PR snapshot) |
 | `bindings` | `session, task, ts` | task given to a session (`use`, `new`), `task` `''` = none (`use none`); `ts` = start of the binding (`''` = from the start of the session) |
-| `meta` | `key, value` | `version`, `context.db` (path of the session-labels base), `profiles.dirs` (`{source: dir}`), `bindings.seeded` |
+| `meta` | `key, value` | `version`, `context.db` (path of the session-labels base), `context.db.at` (when it was asked; asked again when `installed_plugins.json` is newer), `profiles.dirs` (`{source: dir}`), `bindings.seeded` |
 
 Export / import: one TSV per table (`tasks`, `phases`, `fields`, `events`, `bindings`), `\t` `\n` `\r` `\` escaped; import reads `\n` or `\r\n` line ends.
 `export <dir>` (dir mandatory: usage error without it) writes each TSV only when its

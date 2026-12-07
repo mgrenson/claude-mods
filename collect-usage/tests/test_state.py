@@ -284,6 +284,26 @@ class TestPeerCli(FakeClaude):
 
 
 @unittest.skipUnless(PEERS, "session-labels / task-status not found")
+class TestContextDb(unittest.TestCase):
+    """Path of the session-labels base kept in meta: asked again when the installed plugins changed."""
+
+    def test_asked_again_after_install(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            kept, moved, installed = f"{tmp}/old.db", f"{tmp}/new.db", f"{tmp}/installed_plugins.json"
+            for name in (kept, moved, installed):
+                open(name, "w").close()
+            conn = sqlite3.connect(":memory:")
+            conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+            store.set_meta(conn, "context.db", kept)
+            store.set_meta(conn, "context.db.at", time.time() - 60)
+            with mock.patch.object(store, "PLUGINS_FILE", installed), \
+                    mock.patch.object(store, "context", return_value=moved + "\n") as ask:
+                self.assertEqual(store.context_db(conn, hook=True), kept)
+                self.assertEqual(store.context_db(conn), moved)
+                self.assertEqual(store.context_db(conn), moved)
+            self.assertEqual(ask.call_count, 1)
+
+
 class TestBase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

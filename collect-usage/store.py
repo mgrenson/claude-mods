@@ -259,17 +259,27 @@ def context(conn, *args):
 
 def context_db(conn, hook=False):
     """Return the path of the session-labels base: the one kept in meta while it exists, else asked to its CLI
-    (`session-labels db`, which creates it), or '' without the plugin. hook: the meta path only, no CLI call."""
-    path = get_meta(conn, "context.db")
-    if path and os.path.isfile(path):
-        return path
+    (`session-labels db`, which creates it), or '' without the plugin. The kept path is asked again when the list
+    of installed plugins is newer than meta context.db.at (a reinstall can move the data folder). hook: the kept path
+    only, no CLI call."""
+    kept = get_meta(conn, "context.db")
+    if not (kept and os.path.isfile(kept)):
+        kept = ""
+    if kept and not hook:
+        try:
+            changed = os.stat(os.path.expanduser(PLUGINS_FILE)).st_mtime > float(get_meta(conn, "context.db.at") or 0)
+        except (OSError, ValueError, TypeError):
+            changed = False  # file absent: no check
+        if not changed:
+            return kept
     if hook:
-        return ""
+        return kept
     try:
         path = context(conn, "db").strip()
     except OSError:
-        return ""
+        return kept
     set_meta(conn, "context.db", path)
+    set_meta(conn, "context.db.at", time.time())
     return path
 
 

@@ -11,6 +11,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import unittest.mock
 
@@ -147,6 +148,21 @@ class TestBase(Base):
         path = ts.context_db(self.conn)
         self.assertTrue(os.path.isfile(path), path)
         self.assertEqual(ts.get_meta(self.conn, "context.db"), path)
+
+    def test_context_db_asked_again_after_install(self):
+        # kept path still there, but the list of installed plugins is newer (reinstall can move the data folder)
+        kept, moved = f"{self.tmp.name}/old.db", f"{self.tmp.name}/new.db"
+        installed = f"{self.tmp.name}/installed_plugins.json"
+        for name in (kept, moved, installed):
+            open(name, "w").close()
+        self.conn.execute("INSERT OR REPLACE INTO meta VALUES ('context.db', ?)", (kept,))
+        self.conn.execute("INSERT OR REPLACE INTO meta VALUES ('context.db.at', ?)", (str(time.time() - 60),))
+        with unittest.mock.patch.object(ts, "PLUGINS_FILE", installed), \
+                unittest.mock.patch.object(ts, "context", return_value=moved + "\n") as ask:
+            self.assertEqual(ts.context_db(self.conn, ask=False), kept)
+            self.assertEqual(ts.context_db(self.conn), moved)
+            self.assertEqual(ts.context_db(self.conn), moved)
+        self.assertEqual(ask.call_count, 1)
 
     def test_hook_budget(self):
         # out of the time budget of a hook run, no more session-labels call (the hook timeout is never reached)
