@@ -53,7 +53,7 @@ test('zone usage: session; zone cost: phases out of the task, models without a p
   })
   expect(cost?.zone).toBe('cost')
   expect(cost?.blocks).toEqual([
-    { type: 'rows', rows: [{ text: 'No active phase', tone: 'dim', value: '≈ <0.01 €', valueTone: 'default' }] },
+    { type: 'items', leaders: true, items: [{ icon: ' ', text: 'No active phase', tone: 'dim', value: '<0.01 €' }] },
     { type: 'text', text: 'No price for mystery (prices.yaml)', tone: 'warning' },
   ])
   expect(cost?.inline).toEqual({ zone: 'line', blocks: [{ type: 'text', text: '≈ 0.81 €', tone: 'dim' }] })

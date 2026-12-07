@@ -42,8 +42,10 @@ export type UsagePane = {
 export type PanelTone = 'default' | 'dim' | 'inactive' | 'success' | 'warning' | 'error' | 'active' | 'accent' | 'pink' | 'lavender'
 export type PanelText = { text: string; tone?: PanelTone; isBold?: boolean }
 export type PanelRow = PanelText & { value: string; valueTone?: PanelTone }
+export type PanelItem = PanelText & { icon?: string; value?: string }
 export type PanelBlock =
   | { type: 'rows'; rows: PanelRow[] }
+  | { type: 'items'; items: PanelItem[]; leaders?: boolean }
   | ({ type: 'text' } & PanelText)
 export type PanelSection = {
   id: string

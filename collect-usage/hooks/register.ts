@@ -149,8 +149,9 @@ export function sectionsOf(usage: UsagePane): PanelSection[] {
   if (usage.session) rows.push({ text: 'Session', tone: 'dim', value: `≈ ${usage.session.text}`, valueTone: 'default' })
   if (rows.length) session.blocks.push({ type: 'rows', rows })
   const task = usage.task
-  const extra = (task?.phases ?? []).filter(phase => phase.extra).map(phase => ({ text: phase.label, tone: 'dim' as const, value: `≈ ${phase.text}`, valueTone: 'default' as const }))
-  if (extra.length) cost.blocks.push({ type: 'rows', rows: extra })
+  // As the phases of task-status: dots up to the amount, text after a blank icon (lined up with the phase names).
+  const extra = (task?.phases ?? []).filter(phase => phase.extra).map(phase => ({ icon: ' ', text: phase.label, tone: 'dim' as const, value: phase.text }))
+  if (extra.length) cost.blocks.push({ type: 'items', leaders: true, items: extra })
   if (usage.unknown?.length) cost.blocks.push({ type: 'text', text: `No price for ${usage.unknown.join(', ')} (prices.yaml)`, tone: 'warning' })
   // Above the prompt: only with a task (a session without one shows nothing there).
   if (task) cost.inline = { zone: 'line', blocks: [{ type: 'text', text: `≈ ${task.total.text}`, tone: 'dim' } satisfies PanelBlock] }
