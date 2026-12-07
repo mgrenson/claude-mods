@@ -162,7 +162,7 @@ async function noteEffort($: EngineInterface, effort: string | number | undefine
 /** Model as shown: its name (else its id), then the effort of the last main request. */
 export function modelText(info: PanelBase): string {
   const name = info.modelLabel || info.model
-  return name && info.effort ? `${name} · ${info.effort}` : name
+  return name && info.effort ? `${name} (${info.effort})` : name
 }
 
 /** Usage as kept in the state: tokens in context now, window, percent, and the reset time of each quota window. */
@@ -337,7 +337,7 @@ export const register: Register = (on, options) => {
 }
 
 /**
- * Zone `session`: session title, folder, branch, model, usage rows (Context, 5h, 7d), labels valid now (without task / file when `hasHead`: a
+ * Zone `session`: session title, folder and branch, then Model, Context, 5h and 7d rows, labels valid now (without task / file when `hasHead`: a
  * contribution shows the task); nothing for what is unknown or hidden by the options.
  */
 export function baseSection(
@@ -353,16 +353,18 @@ export function baseSection(
   const short = (value: string) => (home && value.startsWith(`${home}/`) ? `~${value.slice(home.length)}` : value)
   const isShown = (key: string) => !options.hiddenLabels.has(key) && !(hasHead && TASK_LABELS.has(key))
   const labels = Object.entries(context.labels ?? {}).filter(([key]) => isShown(key)).sort()
-  const meta = [options.showFolder && cwd, options.showBranch && info.branch, options.showModel && modelText(info)].filter((one): one is string => Boolean(one))
+  const meta = [options.showFolder && cwd, options.showBranch && info.branch].filter((one): one is string => Boolean(one))
   const blocks: PanelBlock[] = []
   if (context.title) blocks.push({ type: 'heading', text: context.title })
   if (meta.length) blocks.push({ type: 'meta', items: meta })
-  if (options.showUsage && usage) {
-    const rows = usageRows(usage, now, options)
+  // Model row first: it sets the context window and spends the quotas below it.
+  const model: { label: string; segments: Seg[] }[] = options.showModel && info.model ? [{ label: 'Model', segments: [{ text: modelText(info) }] }] : []
+  {
+    const rows = [...model, ...(options.showUsage && usage ? usageRows(usage, now, options) : [])]
     if (rows.length) {
       blocks.push({
         type: 'items',
-        // Labels padded to one width: the values of Context, 5h and 7d start in one column
+        // Labels padded to one width: the values of Model, Context, 5h and 7d start in one column
         items: rows.map(row => ({
           text: row.label.padEnd(Math.max(...rows.map(one => one.label.length))),
           tone: 'dim',

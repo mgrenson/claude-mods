@@ -121,7 +121,8 @@ test('the pane opens in every session with the base section', async ($, on) => {
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
     expect((await ui.find({ type: 'Text', text: /composants usage$/ }))?.text).toBe('outils : composants usage')
-    expect((await ui.find({ type: 'Text', text: /main/ }))?.text).toBe('~/dev/shared · main · Opus 5.5')
+    expect((await ui.find({ type: 'Text', text: /main/ }))?.text).toBe('~/dev/shared · main')
+    expect((await ui.find({ type: 'Text', text: /^Opus/ }))?.text).toBe('Opus 5.5')
     expect((await ui.find({ type: 'Text', text: /plan.md/ }))?.text).toBe('~/dev/shared/plan.md')
     expect((await ui.find({ type: 'Text', text: /^task$/ }))?.text).toBe('task')
     for (const hidden of [/^subject$/, /^phase$/, /^pass$/]) expect(await ui.find({ type: 'Text', text: hidden })).toBeUndefined()
@@ -134,7 +135,8 @@ test('without session-labels nor git, the base section keeps what is known', asy
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await settled()
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect((await ui.find({ type: 'Text', text: /shared/ }))?.text).toBe('~/dev/shared · Opus 5.5')
+  expect((await ui.find({ type: 'Text', text: /shared/ }))?.text).toBe('~/dev/shared')
+  expect((await ui.find({ type: 'Text', text: /^Opus/ }))?.text).toBe('Opus 5.5')
   await ui.unmount()
 })
 
@@ -280,12 +282,18 @@ test('options: folder, branch, model and labels shown or hidden', () => {
   const info = { cwd: '/home/odoo/dev/shared', branch: 'main', model: 'opus' }
   const rows = (section: PanelSection) => (section.blocks.find(one => one.type === 'rows') as { rows: { text: string }[] } | undefined)?.rows.map(row => row.text)
   const meta = (section: PanelSection) => (section.blocks.find(one => one.type === 'meta') as { items: string[] } | undefined)?.items
+  const model = (section: PanelSection) => {
+    const first = (section.blocks.find(one => one.type === 'items') as { items: { text: string; notes: { text: string }[] }[] } | undefined)?.items[0]
+    return first?.text.trim() === 'Model' ? [first.text.trim(), first.notes[0]!.text] : undefined
+  }
   const plain = baseSection(info, CONTEXT, '/home/odoo')
-  expect(meta(plain)).toEqual(['~/dev/shared', 'main', 'opus'])
+  expect(meta(plain)).toEqual(['~/dev/shared', 'main'])
+  expect(model(plain)).toEqual(['Model', 'opus'])
   expect(rows(plain)).toEqual(['file', 'project', 'task'])
   const options = fromOptions({ showFolder: false, showModel: false, showLabelSubject: true, showLabelProject: false, showLabelOther: 'x' })
   const set = baseSection(info, { ...CONTEXT, labels: { ...CONTEXT.labels, client: 'acme' } }, '/home/odoo', false, options)
   expect(meta(set)).toEqual(['main'])
+  expect(model(set)).toBeUndefined()
   // A label without an option (client) is shown.
   expect(rows(set)).toEqual(['client', 'file', 'subject', 'task'])
   expect(meta(baseSection(info, {}, '/home/odoo', false, fromOptions({ showFolder: false, showBranch: false, showModel: false })))).toBeUndefined()
@@ -350,21 +358,23 @@ test('quota thresholds and durations', () => {
   expect(duration(-5000)).toBe('0min')
 })
 
-test('docked, the base section gets Context, 5h and 7d rows after the folder line; showUsage off removes them', () => {
+test('docked, the base section gets Model, Context, 5h and 7d rows after the folder line; showUsage off keeps Model alone', () => {
   const full = toUsage(USAGE as never)
   const section = baseSection(INFO, CONTEXT, '/home/odoo', false, D, full, NOW)
   expect(section.blocks.map(one => one.type)).toEqual(['heading', 'meta', 'items', 'rows'])
   const items = section.blocks[2] as { items: { text: string; notes: { text: string; tone: string }[] }[] }
-  expect(items.items.map(one => one.text)).toEqual(['Context', '5h     ', '7d     '])
-  expect(items.items[0]!.notes).toEqual([{ text: '[######....] 123k/1000k (12%)', tone: 'warning' }, { text: '! consider /compact', tone: 'warning' }])
-  expect(items.items[1]!.notes).toEqual([{ text: '16%', tone: 'success' }, { text: 'reset 3h10', tone: 'dim' }])
+  expect(items.items.map(one => one.text)).toEqual(['Model  ', 'Context', '5h     ', '7d     '])
+  expect(items.items[0]!.notes).toEqual([{ text: 'Opus 5.5', tone: 'default' }])
+  expect(items.items[1]!.notes).toEqual([{ text: '[######....] 123k/1000k (12%)', tone: 'warning' }, { text: '! consider /compact', tone: 'warning' }])
+  expect(items.items[2]!.notes).toEqual([{ text: '16%', tone: 'success' }, { text: 'reset 3h10', tone: 'dim' }])
   // A 1-digit percent is right-aligned under a 2-digit one, so the countdowns line up
   const mixed = { ...full, limits: [{ ...full.limits[0]!, percent: 7 }, full.limits[1]!] }
-  const quotas = (baseSection(INFO, CONTEXT, '/home/odoo', false, D, mixed, NOW).blocks[2] as typeof items).items.slice(1)
+  const quotas = (baseSection(INFO, CONTEXT, '/home/odoo', false, D, mixed, NOW).blocks[2] as typeof items).items.slice(2)
   expect(quotas.map(one => one.notes[0]!.text)).toEqual([' 7%', '17%'])
   const off = baseSection(INFO, CONTEXT, '/home/odoo', false, fromOptions({ showUsage: false }), full, NOW)
-  expect(off.blocks.map(one => one.type)).toEqual(['heading', 'meta', 'rows'])
-  expect(baseSection(INFO, CONTEXT, '/home/odoo', false, D, usageOf(), NOW).blocks.map(one => one.type)).toEqual(['heading', 'meta', 'rows'])
+  expect(off.blocks.map(one => one.type)).toEqual(['heading', 'meta', 'items', 'rows'])
+  expect((off.blocks[2] as typeof items).items.map(one => one.text)).toEqual(['Model'])
+  expect((baseSection(INFO, CONTEXT, '/home/odoo', false, D, usageOf(), NOW).blocks[2] as typeof items).items.map(one => one.text)).toEqual(['Model'])
 })
 
 test('docked pane shows the usage rows', async ($, on) => {
@@ -390,11 +400,11 @@ test('model: its name, else its id; the effort after it', () => {
   const info = { cwd: '/', branch: '', model: 'claude-opus-5-5' }
   expect(modelText(info)).toBe('claude-opus-5-5')
   expect(modelText({ ...info, modelLabel: 'Opus 5.5' })).toBe('Opus 5.5')
-  expect(modelText({ ...info, modelLabel: 'Opus 5.5', effort: 'high' })).toBe('Opus 5.5 · high')
+  expect(modelText({ ...info, modelLabel: 'Opus 5.5', effort: 'high' })).toBe('Opus 5.5 (high)')
   expect(modelText({ ...info, model: '', effort: 'high' })).toBe('')
 })
 
-test("the effort of the last main request follows the model name; not a subagent's", async ($, on) => {
+test("the Model row: the name, then the effort of the last main request; not a subagent's", async ($, on) => {
   engine(on, undefined)
   on('turn.step', async function* (_$, e) {
     return { turnId: e.turnId, index: e.index, answer: '', toolUses: [] } as never
@@ -403,16 +413,16 @@ test("the effort of the last main request follows the model name; not a subagent
   await settled()
   const meta = async () => {
     const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-    const text = (await ui.find({ type: 'Text', text: /shared/ }))?.text
+    const text = (await ui.find({ type: 'Text', text: /^Opus/ }))?.text
     await ui.unmount()
     return text
   }
-  expect(await meta()).toBe('~/dev/shared · main · Opus 5.5')
+  expect(await meta()).toBe('Opus 5.5')
   const step = { turnId: 't', index: 0, model: 'claude-opus-5-5', messageCount: 1 }
   for await (const _ of $.turn.step({ ...step, effort: 'high' } as never)) void _
   await settled()
-  expect(await meta()).toBe('~/dev/shared · main · Opus 5.5 · high')
+  expect(await meta()).toBe('Opus 5.5 (high)')
   for await (const _ of $.turn.step({ ...step, effort: 'low', agentId: 'a1' } as never)) void _
   await settled()
-  expect(await meta()).toBe('~/dev/shared · main · Opus 5.5 · high')
+  expect(await meta()).toBe('Opus 5.5 (high)')
 })
