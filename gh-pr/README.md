@@ -1,5 +1,7 @@
 # gh-pr
 
+**What for**: see the state of the GitHub PR of the session (open, approved, changes requested, merged) without leaving the chat. Install it if your tasks end in a PR; with task-status, the review phases follow the PR.
+
 Claude Code plugin (TypeScript module only): state of the GitHub PR of the session, from `gh pr view`, for any plugin and in side-panel. It knows no other plugin.
 
 ## Install

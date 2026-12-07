@@ -1,5 +1,7 @@
 # session-labels
 
+**What for**: know what each session works on (project, task, phase...), even a session without a task file, and fix it by hand when it is wrong. Install it as the base of the others: collect-usage counts costs per label, task-status and session-labels-odoo feed it.
+
 Claude Code plugin: what each session works on, as **labels per time range** (`project`, `task`, `file`, `phase`, `pass`...). Used to attribute usage (collect-usage joins calls with the labels valid at call time) and by the side panel. Python 3, standard library only. Shared facts (data and config dirs, options, backup, `link`, rule between plugins, published views, `$.state`, APIs) are in the [top README](../README.md).
 
 ## Install

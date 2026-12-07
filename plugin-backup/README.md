@@ -1,5 +1,7 @@
 # plugin-backup
 
+**What for**: not lose the bases of the other plugins (labels, task states, usage) on an uninstall or a new machine. Install it once you rely on that history; it runs daily and can push the export to git.
+
 Claude Code plugin: saves the state of the other plugins. Each plugin that wants a backup **registers** itself; plugin-backup runs that plugin's own CLI to export / import TSV files. **A plugin without plugin-backup installed is simply not backed up.** plugin-backup writes only to its own data (its base, the backup folder); it never touches another plugin's base, it only runs their CLI. Python 3, standard library only.
 
 ## Install

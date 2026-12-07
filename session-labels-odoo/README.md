@@ -1,5 +1,7 @@
 # session-labels-odoo
 
+**What for**: Odoo PS sessions recognized by themselves: client, odoo.com task, version, branch, from the session name or the folder. Install it if you work on Odoo client tasks; it gives the labels, an Odoo line and the odoo.com link in the pane.
+
 Claude Code plugin (Python + TypeScript module): what an Odoo session works on - client, odoo.com task, worktree, version - as labels of session-labels, as a `$.state` other plugins read, and in side-panel. Shared facts (data and config dirs, backup, rule between plugins, `$.state`, APIs): [top README](../README.md).
 
 ## Install

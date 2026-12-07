@@ -1,5 +1,7 @@
 # side-panel
 
+**What for**: see at a glance, beside the chat, what the session is and what the other plugins know about it (task, phases, cost, PR, Odoo links). Install it if you want the pane; alone it shows the session title, folder, git branch and model.
+
 Claude Code plugin (TypeScript module only): a pane beside the chat, opened in **every** session, that other plugins fill with their own sections.
 
 ## Install

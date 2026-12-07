@@ -1,5 +1,7 @@
 # task-status-odoo-ps
 
+**What for**: the steps of an Odoo PS client task (brainstorming to release, with local validation, PR, UAT and review) ready to use in task-status. Install it with session-labels-odoo if you work on Odoo PS tasks.
+
 Profile `odoo-ps` of [task-status](../task-status/README.md): the phases of an Odoo PS client task.
 
 - install: `claude plugin install task-status-odoo-ps@odoo-ps-mods` (installs task-status too)

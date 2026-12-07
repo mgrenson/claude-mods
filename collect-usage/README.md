@@ -1,5 +1,7 @@
 # collect-usage
 
+**What for**: know what your sessions and tasks cost (€ at API prices, % of the weekly quota, € of subscription), split per phase and between the main conversation and its agents. Install it for the cost in the pane and for reports over a week or a month.
+
 Claude Code plugin: journals the tokens of every session in a SQLite base (`collect_usage.py`), with totals per period, project, phase and agent, and publishes the cost of the session and of its task (€ at API prices, % of the weekly quota, € of subscription) for **side-panel** (zone `cost`) and **task-status** (cost and orchestrator / agents bars on the phases). Requires the plugins **session-labels** (what each session works on; without it calls are counted but attached to nothing) and **task-status** (phases and profile; without it `_unknown` is not split). Optional: **side-panel** (without it the cost is published in `$.state` but not shown).
 
 ## Install

@@ -1,5 +1,7 @@
 # task-status
 
+**What for**: follow where a task is at (phases done, the current one, what you wait for, the next action), the same in every session on it and after `/clear`. Install it if you work by tasks with steps; it gives the pane the phases and the next action.
+
 State of the tasks (phases, waiting, next, fields of a profile) in a SQLite base, keyed by a stable task id, instead of
 a YAML header in each task file. Works with or without a task file.
 
