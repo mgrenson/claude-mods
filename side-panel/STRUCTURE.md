@@ -6,7 +6,7 @@ nothing. Without them, side-panel shows only the session section.
 
 | plugin | role in the pane | publishes (`$.state`) | zones filled |
 |---|---|---|---|
-| **side-panel** | layout (zones), block drawing, session section, `/panel` | `sections` (what was pushed), `base` (cwd, branch, model) | `session` |
+| **side-panel** | layout (zones), block drawing, session section, `/panel` | `sections` (what was pushed), `base` (cwd, branch, model), `usage` (context, quotas 5h / 7d) | `session` |
 | **session-labels** | session title and labels valid now | `now` = `{title, labels}` | none (read by side-panel) |
 | **task-status** | task of the session: title, phases (with cost and orchestrator / agents bar when collect-usage is there), pills, next, PR; `/task` | `pane` (`task_status.py pane --json`) | `head`, `links` (order 10), `status`, `next`, `details` |
 | **task-status-odoo-ps** | gives its `profiles/` folder to task-status (`$.taskStatus.profiles`, at each session start); no section | none | none |
@@ -101,7 +101,7 @@ Full screen, next to the chat (order fixed by side-panel, unknown zone last):
 
 | zone | content | who |
 |---|---|---|
-| `session` | session title, cwd, branch, model, labels (per the `showLabel<Key>` options, by default without `subject`, `phase`, `pass`; without `task` / `file` when a section fills `head`) | side-panel |
+| `session` | session title, cwd, branch, model, Context / 5h / 7d lines (option `showUsage`), labels (per the `showLabel<Key>` options, by default without `subject`, `phase`, `pass`; without `task` / `file` when a section fills `head`) | side-panel |
 | `head` | task title, `closed` (order 0); `#id · client · version · branch` (order 1) | task-status, session-labels-odoo |
 | `links` | odoo.com link (order 0), Local (1), PR and its state (5); PR link of task-status (10, only without gh-pr) | session-labels-odoo, -mgr, gh-pr, task-status |
 | `status` | pills (KO, waits outside phases) and `done/total`, progress bar, cost legend, phases with dotted leaders, `×N`, wait, orchestrator / agents bar and amount | task-status |
@@ -113,12 +113,13 @@ Above the prompt (classic mode):
 
 | zone | content |
 |---|---|
+| (usage line) | drawn by side-panel before any zone, never cut: folder, model, context and `/clear or /compact` advice, 5h and 7d quotas with reset (option `showUsage`) |
 | `top` | phases on one line that wraps |
 | `line` | one line shared by all: pills and count (task-status), `≈ total` of the task (collect-usage), links (`#id`, Local, `PR #n`) |
 | `bottom` | `Next: ...` truncated |
 
-Dotted leaders, bars and legends are drawn full screen only. The `session` section has nothing above the prompt: a
-session without a task shows nothing there.
+Dotted leaders, bars and legends are drawn full screen only. Apart from the usage line, the `session` section has nothing
+above the prompt: a session without a task shows only that line.
 
 Sections of the same zone follow each other without a blank line (title then meta, links of several plugins); a blank
 line separates the zones.

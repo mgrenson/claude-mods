@@ -220,6 +220,7 @@ Contract and queries: [session-labels README, "Contract for readers"](session-la
 | `{session-labels-odoo-mgr, local}` | session-labels-odoo-mgr | `{url}` of the local instance | - |
 | `{gh-pr, pr}`, `{gh-pr, watches}` | gh-pr | PR followed, watch requests | task-status |
 | `{side-panel, sections}`, `{side-panel, base}` | side-panel | sections pushed, cwd / branch / model | side-panel |
+| `{side-panel, usage}` | side-panel | `{tokens, window, percent, limits}`: context now, quotas 5h / 7d `{kind, percent, resetsAt}` (from `$.session.usage()`) | side-panel |
 
 Contracts: `types/index.d.ts` of each producer; a consumer declares locally the part it reads.
 
