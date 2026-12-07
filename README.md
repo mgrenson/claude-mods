@@ -26,7 +26,7 @@ Example: you start `claude -n "[4321] acme : dev - fix filter"`. The Odoo resolv
 
 | I want... | plugin | in the pane | needs | commands |
 |---|---|---|---|---|
-| a pane beside the chat with the session title, folder, branch, model | [side-panel](side-panel/README.md) | the base section, and the sections of the others | - | `/panel` |
+| a pane beside the chat with the session title, folder, branch, model, context fill and quotas | [side-panel](side-panel/README.md) | the base section, and the sections of the others | - | `/panel` |
 | to know what each session works on, even without a task file, and fix it by hand | [session-labels](session-labels/README.md) | labels under the title | - | CLI `session-labels` |
 | to follow the phases of a task, what I wait for, the next action | [task-status](task-status/README.md) | task title, phases with progress, pills, next action | session-labels | CLI `task-status`, skill, `/task` |
 | the cost of my sessions and tasks (€ API, % of the weekly quota, € of subscription), reports | [collect-usage](collect-usage/README.md) | cost of the session / task, per phase, main conversation / agents | session-labels, task-status | CLI `collect-usage` |
@@ -136,7 +136,7 @@ Plugin options (`userConfig`): asked when installing from `/plugin`, changed by 
 | collect-usage | `Usage:` | `eurPerUsd`, `seatEurMonth`, `showWeeklyPct`, `showSeatCost`, `showApiCost` |
 | task-status | `Task:` | `barScale`, `showAgentSplit`, `showPills`, `showNext`, `showLinks`, `showDescription` |
 | plugin-backup | `Backup:` | `backupDir`, `afterCommand` |
-| side-panel | `Panel:` | `showFolder`, `showBranch`, `showModel`, `showLabel<Key>` |
+| side-panel | `Panel:` | `showFolder`, `showBranch`, `showModel`, `showLabel<Key>`, `showUsage`, `ctxWarnK`, `ctxAlertK`, `quotaWarnPct`, `quotaAlertPct` |
 | session-labels-odoo-mgr | `Odoo:` | `odooTools` |
 
 ## Backup

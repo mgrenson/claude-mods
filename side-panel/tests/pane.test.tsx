@@ -1,8 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 
-import { baseSection, byZone, edit, fromOptions, sortSections, upsert } from '../hooks/register'
-import type { PanelSection } from '../types'
+import { baseSection, byZone, contextSegments, duration, edit, fromOptions, inlineRow, quotaSegments, sortSections, toUsage, upsert } from '../hooks/register'
+import type { PanelSection, PanelUsage } from '../types'
 
 const PANE = {
   plugin: 'side-panel',
@@ -39,7 +39,19 @@ async function settled() {
 
 // Nothing beneath: $.state is a map here, session-labels's value included.
 // `sections`: what $.panel stored (the test's $ has no noun a plugin adds: section() / remove() are tested on edit()).
-function engine(on: Parameters<TestBody>[1], context: unknown = CONTEXT, opened: string[] = [], sections?: PanelSection[], branch = 'main\n') {
+const ticks: number[] = []
+const NOW = Date.parse('2026-12-07T10:00:00Z')
+// Subscription: 5h at 16% (resets in 3h10), 7d at 17% (resets in 5d5h); context 123k of 1000k.
+const USAGE = {
+  startedAt: NOW,
+  context: { tokens: 123_456, window: 1_000_000, percent: 12 },
+  rateLimits: [
+    { kind: 'seven_day', percentUsed: 17.4, resetsAt: new Date(NOW + (5 * 24 + 5) * 3600_000).toISOString() },
+    { kind: 'five_hour', percentUsed: 16, resetsAt: new Date(NOW + (3 * 60 + 10) * 60_000).toISOString() },
+  ],
+}
+
+function engine(on: Parameters<TestBody>[1], context: unknown = CONTEXT, opened: string[] = [], sections?: PanelSection[], branch = 'main\n', usage: unknown = USAGE) {
   const state = new Map<string, unknown>([['session-labels/now', context]])
   if (sections) state.set('side-panel/sections', { shape: 'sections-2', value: sections })
   on('state.get', (_$, e) => ({ value: { value: state.get(`${e.plugin}/${e.key}`), version: 1 } as never }))
@@ -51,6 +63,9 @@ function engine(on: Parameters<TestBody>[1], context: unknown = CONTEXT, opened:
   on('session.surfaces', () => ({ value: ['terminal'] as const }))
   on('session.model', () => ({ value: 'claude-opus-5-5' }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.usage', () => ({ value: usage as never }))
+  on('clock.now', () => ({ value: NOW }))
+  on('clock.every', (_$, e) => (ticks.push((e as { ms: number }).ms), { value: {} as never }))
   on('process.run', () => ({ value: { exitCode: branch ? 0 : 128, stdout: branch, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
 }
 
@@ -223,13 +238,15 @@ test('barScale amount: the bars follow their totals, the dots fill the rest', as
   expect(await lengths($)).toEqual({ bars: [8, 2, 3], dots: [35, 42] })
 })
 
-test('inline, the blocks go to their inline zone; the base section shows nothing', async ($, on) => {
+test('inline, the usage row comes first, then the blocks of their inline zone', async ($, on) => {
   engine(on, CONTEXT, [], [COST, ...TASK])
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await settled()
   const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, placement: 'inline' }, surface: 'terminal' })
   const texts = (await ui.findAll({ type: 'Text', text: /./ })).map(one => one.text)
-  expect(texts).toEqual(['✗ Review', ' KO ', '6/9', '≈ 5.20 €', 'Next: Fix the review comments'])
+  expect(ticks).toContain(60_000) // the countdowns move every minute
+  expect(texts.join('')).toContain('~/dev/shared | claude-opus-5-5 | [######....] 123k/1000k (12%) ! consider /compact | 5h 16% reset 3h10 | 7d 17% reset 5d5h')
+  expect(texts.slice(texts.indexOf('7d ') + 3)).toEqual(['✗ Review', ' KO ', '6/9', '≈ 5.20 €', 'Next: Fix the review comments'])
   await ui.unmount()
 })
 
@@ -268,4 +285,95 @@ test('options: folder, branch, model and labels shown or hidden', () => {
   // A label without an option (client) is shown.
   expect(rows(set)).toEqual(['client', 'file', 'subject', 'task'])
   expect(meta(baseSection(info, {}, '/home/odoo', false, fromOptions({ showFolder: false, showBranch: false, showModel: false })))).toBeUndefined()
+})
+
+const D = fromOptions(undefined)
+const INFO = { cwd: '/home/odoo/dev/shared', branch: 'main', model: 'Opus 5.5' }
+const usageOf = (tokens?: number, limits: PanelUsage['limits'] = []): PanelUsage => ({ ...(tokens === undefined ? {} : { tokens }), window: 1_000_000, percent: 12, limits })
+const line = (segments: { text: string }[]) => segments.map(one => one.text).join('')
+
+test('usage options: defaults and overrides', () => {
+  expect(D).toMatchObject({ showUsage: true, ctxWarnK: 100, ctxAlertK: 200, quotaWarnPct: 50, quotaAlertPct: 75 })
+  const set = fromOptions({ showUsage: false, ctxWarnK: 50, ctxAlertK: 'x', quotaWarnPct: 0, quotaAlertPct: 90 })
+  expect(set).toMatchObject({ showUsage: false, ctxWarnK: 50, ctxAlertK: 200, quotaWarnPct: 50, quotaAlertPct: 90 })
+})
+
+test('the usage of the engine becomes tokens in context, window and quota windows in order', () => {
+  expect(toUsage(USAGE as never)).toEqual({
+    tokens: 123_456,
+    window: 1_000_000,
+    percent: 12,
+    limits: [
+      { kind: 'five_hour', percent: 16, resetsAt: NOW + 190 * 60_000 },
+      { kind: 'seven_day', percent: 17.4, resetsAt: NOW + 125 * 3600_000 },
+    ],
+  })
+  expect(toUsage({ startedAt: 0, context: { window: 200_000 }, rateLimits: [] })).toEqual({ window: 200_000, limits: [] })
+})
+
+test('inline row: full, without quotas, without context', () => {
+  const full = toUsage(USAGE as never)
+  expect(line(inlineRow(INFO, '/home/odoo', full, NOW, D))).toBe('~/dev/shared | Opus 5.5 | [######....] 123k/1000k (12%) ! consider /compact | 5h 16% reset 3h10 | 7d 17% reset 5d5h')
+  expect(line(inlineRow(INFO, '/home/odoo', usageOf(10_000), NOW, D))).toBe('~/dev/shared | Opus 5.5 | [..........] 10k/1000k (12%)')
+  expect(line(inlineRow(INFO, '/home/odoo', usageOf(undefined, full.limits), NOW, D))).toBe('~/dev/shared | Opus 5.5 | 5h 16% reset 3h10 | 7d 17% reset 5d5h')
+  expect(line(inlineRow(INFO, '/home/odoo', usageOf(), NOW, D))).toBe('~/dev/shared | Opus 5.5')
+  const [folder, sep] = inlineRow(INFO, '/home/odoo', full, NOW, D)
+  expect(folder).toEqual({ text: '~/dev/shared', tone: 'active', isBold: true })
+  expect(sep).toEqual({ text: ' | ', tone: 'dim' })
+})
+
+test('context thresholds: colors, hints and bar', () => {
+  const at = (tokens: number) => contextSegments(usageOf(tokens), D)
+  expect(at(99_999)).toEqual([{ text: '[####......] 99k/1000k (12%)', tone: 'success' }])
+  expect(at(100_000)).toEqual([{ text: '[#####.....] 100k/1000k (12%)', tone: 'warning' }, { text: ' ! consider /compact', tone: 'warning' }])
+  expect(at(200_000)).toEqual([{ text: '[##########] 200k/1000k (12%)', tone: 'error' }, { text: ' !! /clear or /compact', tone: 'error' }])
+  expect(at(900_000)[0]!.text).toBe('[##########] 900k/1000k (12%)')
+  const custom = fromOptions({ ctxWarnK: 10, ctxAlertK: 20 })
+  expect(contextSegments(usageOf(15_000), custom)[1]).toEqual({ text: ' ! consider /compact', tone: 'warning' })
+  expect(contextSegments({ tokens: 5000, limits: [] }, D)).toEqual([{ text: '[..........] 5k', tone: 'success' }])
+})
+
+test('quota thresholds and durations', () => {
+  const tone = (percent: number) => quotaSegments({ kind: 'five_hour', percent }, NOW, D)[0]
+  expect(tone(49.9)).toEqual({ text: '49%', tone: 'success' })
+  expect(tone(50)).toEqual({ text: '50%', tone: 'warning' })
+  expect(tone(74)).toEqual({ text: '74%', tone: 'warning' })
+  expect(tone(75)).toEqual({ text: '75%', tone: 'error' })
+  expect(quotaSegments({ kind: 'five_hour', percent: 5, resetsAt: NOW + 600_000 }, NOW, D)[1]).toEqual({ text: ' reset 10min', tone: 'dim' })
+  expect(duration(5 * 3600_000 + 5 * 60_000)).toBe('5h05')
+  expect(duration(24 * 3600_000)).toBe('1d0h')
+  expect(duration(3600_000 - 1000)).toBe('59min')
+  expect(duration(-5000)).toBe('0min')
+})
+
+test('docked, the base section gets Context, 5h and 7d rows after the folder line; showUsage off removes them', () => {
+  const full = toUsage(USAGE as never)
+  const section = baseSection(INFO, CONTEXT, '/home/odoo', false, D, full, NOW)
+  expect(section.blocks.map(one => one.type)).toEqual(['heading', 'meta', 'items', 'rows'])
+  const items = section.blocks[2] as { items: { text: string; notes: { text: string; tone: string }[] }[] }
+  expect(items.items.map(one => one.text)).toEqual(['Context', '5h', '7d'])
+  expect(items.items[0]!.notes).toEqual([{ text: '[######....] 123k/1000k (12%)', tone: 'warning' }, { text: '! consider /compact', tone: 'warning' }])
+  expect(items.items[1]!.notes).toEqual([{ text: '16%', tone: 'success' }, { text: 'reset 3h10', tone: 'dim' }])
+  const off = baseSection(INFO, CONTEXT, '/home/odoo', false, fromOptions({ showUsage: false }), full, NOW)
+  expect(off.blocks.map(one => one.type)).toEqual(['heading', 'meta', 'rows'])
+  expect(baseSection(INFO, CONTEXT, '/home/odoo', false, D, usageOf(), NOW).blocks.map(one => one.type)).toEqual(['heading', 'meta', 'rows'])
+})
+
+test('docked pane shows the usage rows', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await settled()
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /^Context$/ }))?.text).toBe('Context')
+  expect((await ui.find({ type: 'Text', text: /^reset 5d5h$/ }))?.text).toBe('reset 5d5h')
+  await ui.unmount()
+})
+
+test('inline, showUsage off: the usage row is not drawn', { options: { showUsage: false } }, async ($, on) => {
+  engine(on, CONTEXT, [], [COST])
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await settled()
+  const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, placement: 'inline' }, surface: 'terminal' })
+  expect((await ui.findAll({ type: 'Text', text: /./ })).map(one => one.text)).toEqual(['≈ 5.20 €'])
+  await ui.unmount()
 })

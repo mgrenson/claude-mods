@@ -1,6 +1,6 @@
 {
   "name": "side-panel",
-  "version": "0.5.2",
+  "version": "0.6.0",
   "description": "Pane beside the chat in every session: session title, folder, branch, model and labels, plus the sections other plugins push with $.panel",
   "types": "./types/index.d.ts",
   "userConfig": {
@@ -63,6 +63,36 @@
       "title": "Panel: Label pass",
       "default": false,
       "description": "Show the label pass of the session (from session-labels and the plugins that extend it)?"
+    },
+    "showUsage": {
+      "type": "boolean",
+      "title": "Panel: Usage",
+      "description": "Show the context fill and the subscription quotas (above the prompt and docked)?",
+      "default": true
+    },
+    "ctxWarnK": {
+      "type": "number",
+      "title": "Panel: Context warning (k tokens)",
+      "description": "Context size, in thousands of tokens, from which the context is yellow with a hint to /compact",
+      "default": 100
+    },
+    "ctxAlertK": {
+      "type": "number",
+      "title": "Panel: Context alert (k tokens)",
+      "description": "Context size, in thousands of tokens, from which the context is red with a hint to /clear or /compact (also the full bar)",
+      "default": 200
+    },
+    "quotaWarnPct": {
+      "type": "number",
+      "title": "Panel: Quota warning (%)",
+      "description": "Quota percent from which it turns yellow (green below)",
+      "default": 50
+    },
+    "quotaAlertPct": {
+      "type": "number",
+      "title": "Panel: Quota alert (%)",
+      "description": "Quota percent from which it turns red",
+      "default": 75
     }
   }
 }

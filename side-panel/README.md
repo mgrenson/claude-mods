@@ -1,6 +1,6 @@
 # side-panel
 
-**What for**: see at a glance, beside the chat, what the session is and what the other plugins know about it (task, phases, cost, PR, Odoo links). Install it if you want the pane; alone it shows the session title, folder, git branch and model.
+**What for**: see at a glance, beside the chat, what the session is and what the other plugins know about it (task, phases, cost, PR, Odoo links). Install it if you want the pane; alone it shows the session title, folder, git branch, model, context fill and subscription quotas.
 
 Claude Code plugin (TypeScript module only): a pane beside the chat, opened in **every** session, that other plugins fill with their own sections.
 
@@ -12,9 +12,13 @@ Claude Code plugin (TypeScript module only): a pane beside the chat, opened in *
 ## What it shows
 
 - **base section** (zone `session`): session title, folder (`~` shortened), git branch, model (one line joined by ` · `), labels valid now (one row per label, sorted by key, key dim on the left; those the options leave shown; never `task` / `file` while a section fills the zone `head`); title and labels come from the `$.state` of session-labels (`{session-labels, now}`, read without a dependency: absent, they are not shown); branch / folder / model read at `session.start` and at each end of turn
+- **usage** (option `showUsage`), from the engine (`$.session.usage()`: `context`, `rateLimits`), read at `session.start`, at each `session.measure` (pushed by the engine after each turn of the main thread) and end of turn, and every 60 s (a long turn moves the context; the reset countdowns are computed when drawn; no process run):
+  - context: tokens in context now (`context.tokens`: input + cache creation + cache read of the last response), window size, percent when known, a 10-char bar (`#` / `.`, filled = tokens / `ctxAlertK`); green, yellow from `ctxWarnK` with ` ! consider /compact`, red from `ctxAlertK` with ` !! /clear or /compact`
+  - quotas: `5h` then `7d` when the subscription reports them: `<pct>%` green below `quotaWarnPct`, yellow below `quotaAlertPct`, else red, then `reset <d>d<h>h` / `<h>h<mm>` / `<m>min`; no subscription: no quota; unknown context: no context part
+  - docked: rows `Context`, `5h`, `7d` in the base section, after the folder line; inline: see below
 - **pushed sections**, laid out by side-panel in zones; a plugin only picks its zone:
   - docked (fullscreen layout), in this order: `session`, `head` (title, meta), `links`, `status` (pills, progress, phases), `cost`, `next`, `details`; unknown zone at the end; within a zone, by `order`
-  - inline (above the prompt), in this order: `top` (rows of their own: phases), `line` (one wrapping row shared by every plugin: pills, count, cost, links, meta), `bottom` (next action, cut to one row); the base section shows nothing there, so a session without a task shows nothing above the prompt
+  - inline (above the prompt), first a row drawn by side-panel itself, never cut: folder, model and usage (below), then `top` (rows of their own: phases), `line` (one wrapping row shared by every plugin: pills, count, cost, links, meta), `bottom` (next action, cut to one row); the base section adds nothing else there; with `showUsage` off, a session without a task shows nothing above the prompt
   - leaders, bars and legends: docked only; the sections of a zone follow each other, one blank row between zones
 - closed by hand: stays closed for the session; `/panel` opens it again
 
@@ -40,13 +44,29 @@ Total 2.00 €                                   cost      collect-usage
 ▸ Next                                         next      framed next action
 ```
 
-Above the prompt, only what plugins push: `top` (phases), `line` (pills, count, cost, links), `bottom` (`Next: ...`).
+The docked base section also gets the usage rows, after the folder line (illustration, 123k tokens of a 1000k window, thresholds 100k / 200k):
+
+```
+~/work/acme · main · claude-opus-5-5
+Context  [######....] 123k/1000k (12%)  ! consider /compact
+5h       16%  reset 3h10
+7d       17%  reset 5d5h
+```
+
+Above the prompt, first row (folder blue bold, ` | ` dim, colors as above), then what plugins push: `top` (phases), `line` (pills, count, cost, links), `bottom` (`Next: ...`):
+
+```
+~/work/acme | Opus 5.5 | [######....] 123k/1000k (12%) ! consider /compact | 5h 16% reset 3h10 | 7d 17% reset 5d5h
+```
 
 ## Options
 
 Plugin options (`userConfig`): how to set them is in the [top README](../README.md#options).
 
-- `showFolder`, `showBranch`, `showModel` (on): folder, git branch, model of the base section
+- `showFolder`, `showBranch`, `showModel` (on): folder, git branch, model of the base section (folder and model also in the inline row)
+- `showUsage` (on): context fill and quotas, inline row and docked rows; off: the inline row is not drawn
+- `ctxWarnK` (100), `ctxAlertK` (200): context thresholds in thousands of tokens (absolute, not a percent of the window): yellow + hint, red + hint
+- `quotaWarnPct` (50), `quotaAlertPct` (75): quota percent from which it is yellow, red
 - `showLabel<Key>`, one per label of the resolvers shipped: `showLabelProject`, `showLabelTask`, `showLabelFile`, `showLabelActivity` (on), `showLabelSubject`, `showLabelPhase`, `showLabelPass` (off: of no use to read, or shown on the phases of task-status); a label without an option is shown
 
 ## API for other plugins: `$.panel`
@@ -87,8 +107,8 @@ Consumers send data only; the vocabulary is fixed by `types/index.d.ts` (a provi
 
 ## Files
 
-- `hooks/register.tsx`: `engine.create` (adds `$.panel`), zones (`sortSections`), base section, pane, `/panel`
+- `hooks/register.tsx`: `engine.create` (adds `$.panel`), zones (`sortSections`), base section, usage (`toUsage`, `contextSegments`, `quotaSegments`, inline row), pane, `/panel`
 - `types/index.d.ts`: contract of `$.panel` and of the `$.state` values
-- `tests/pane.test.tsx`: base section with and without session-labels / git, sections added / replaced / removed, sorted by zone (unknown zone last), labels hidden, options, drawing docked (zones, leaders and bars, `barScale`) and inline (zones, base section hidden), `/panel`
+- `tests/pane.test.tsx`: usage (inline row, thresholds and hints, durations, docked rows, `showUsage`, options), base section with and without session-labels / git, sections added / replaced / removed, sorted by zone (unknown zone last), labels hidden, options, drawing docked (zones, leaders and bars, `barScale`) and inline (usage row, zones), `/panel`
 
 Overview of the pane and its providers (flow, zones): `STRUCTURE.md`.

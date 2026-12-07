@@ -81,11 +81,17 @@ export type Panel = {
 /** What side-panel finds out itself for its base section. */
 export type PanelBase = { cwd: string; branch: string; model: string }
 
+/** One quota window: percent used and when it resets (epoch ms). Internal to side-panel. */
+export type PanelLimit = { kind: 'five_hour' | 'seven_day'; percent: number; resetsAt?: number }
+
+/** Context fill (tokens in context now, window size, percent) and quota windows. Internal to side-panel. */
+export type PanelUsage = { tokens?: number; window?: number; percent?: number; limits: PanelLimit[] }
+
 declare module 'claude-code' {
   interface EngineInterface {
     panel: Panel
   }
   interface PluginState {
-    'side-panel': { sections: Shaped<PanelSection[]>; base: PanelBase }
+    'side-panel': { sections: Shaped<PanelSection[]>; base: PanelBase; usage: PanelUsage }
   }
 }

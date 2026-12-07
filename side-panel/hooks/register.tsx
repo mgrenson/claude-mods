@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, PluginOptions, Register, RenderElement } from 'claude-code'
+import type { EngineInterface, PluginOptions, Register, RenderElement, SessionUsage } from 'claude-code'
 
-import type { PanelBase, PanelBlock, PanelInlineZone, PanelItem, PanelSection, PanelSegment, PanelText, PanelTone, PanelZone } from '../types'
+import type { PanelBase, PanelBlock, PanelLimit, PanelInlineZone, PanelItem, PanelSection, PanelSegment, PanelText, PanelTone, PanelUsage, PanelZone } from '../types'
 
 const PANE = 'side-panel'
 const SECTIONS = { plugin: 'side-panel', key: 'sections' } as const
@@ -9,6 +9,8 @@ const SECTIONS = { plugin: 'side-panel', key: 'sections' } as const
 const SHAPE = 'sections-2'
 const sections = atom(SECTIONS, [] as PanelSection[], { shape: SHAPE })
 const base = atom({ plugin: 'side-panel', key: 'base' } as const, { cwd: '', branch: '', model: '' } as PanelBase)
+// Context fill and rate limits (from $.session.usage()), reset times kept so the countdowns are computed at draw time.
+const usageAtom = atom({ plugin: 'side-panel', key: 'usage' } as const, { limits: [] } as PanelUsage)
 // Published by session-labels (its module), read without a dependency: absent, the base section has no labels.
 const CONTEXT = { plugin: 'session-labels', key: 'now' } as const
 type Context = { title?: string; labels?: Record<string, string> }
@@ -39,17 +41,40 @@ const BAR_CELLS = 10
 const TASK_LABELS = new Set(['task', 'file'])
 
 /**
- * Display options (userConfig of plugin.json, defaults filled in by the engine): folder, branch, model, and the labels
- * hidden (option `showLabel<Key>` off; a label without an option is shown).
+ * Display options (userConfig of plugin.json, defaults filled in by the engine): folder, branch, model, the labels
+ * hidden (option `showLabel<Key>` off; a label without an option is shown), and the usage display: `showUsage`,
+ * context thresholds in thousands of tokens (absolute), quota thresholds in percent.
  */
-export type Display = { showFolder: boolean; showBranch: boolean; showModel: boolean; hiddenLabels: Set<string> }
+export type Display = {
+  showFolder: boolean
+  showBranch: boolean
+  showModel: boolean
+  hiddenLabels: Set<string>
+  showUsage: boolean
+  ctxWarnK: number
+  ctxAlertK: number
+  quotaWarnPct: number
+  quotaAlertPct: number
+}
 // Hidden by default: of no use to read, or already shown elsewhere (phase / pass: on the phases of task-status).
-const DISPLAY: Display = { showFolder: true, showBranch: true, showModel: true, hiddenLabels: new Set(['subject', 'phase', 'pass']) }
+const DISPLAY: Display = {
+  showFolder: true,
+  showBranch: true,
+  showModel: true,
+  hiddenLabels: new Set(['subject', 'phase', 'pass']),
+  showUsage: true,
+  ctxWarnK: 100,
+  ctxAlertK: 200,
+  quotaWarnPct: 50,
+  quotaAlertPct: 75,
+}
 const LABEL_OPTION = /^showLabel([A-Z].*)$/
 
 // Module state: starts over on a reload.
 let display: Display = DISPLAY
 let isClosedByPerson = false // closed by hand: reopened only by /panel
+let isTicking = false // the 60 s timer that moves the reset countdowns runs
+const TICK_MS = 60_000
 
 /** Adds or replaces sections by id, one write at a time (sections pushed together are all kept). */
 let writing: Promise<unknown> = Promise.resolve()
@@ -106,6 +131,41 @@ async function readBase($: EngineInterface): Promise<void> {
   if (JSON.stringify(held) !== JSON.stringify(value)) await update($, base, () => value)
 }
 
+/** Usage as kept in the state: tokens in context now, window, percent, and the reset time of each quota window. */
+export function toUsage(usage: SessionUsage): PanelUsage {
+  const { tokens, window, percent } = usage.context
+  const limits: PanelLimit[] = []
+  for (const kind of ['five_hour', 'seven_day'] as const) {
+    const limit = usage.rateLimits.find(one => one.kind === kind)
+    if (!limit) continue
+    const reset = limit.resetsAt ? Date.parse(limit.resetsAt) : NaN
+    limits.push({ kind, percent: limit.percentUsed, ...(Number.isNaN(reset) ? {} : { resetsAt: reset }) })
+  }
+  return { ...(tokens === undefined ? {} : { tokens }), ...(window > 0 ? { window } : {}), ...(percent === undefined ? {} : { percent }), limits }
+}
+
+async function readUsage($: EngineInterface): Promise<void> {
+  let value: PanelUsage
+  try {
+    value = toUsage(await $.session.usage())
+  } catch {
+    return
+  }
+  const held = await read($, usageAtom)
+  if (JSON.stringify(held) !== JSON.stringify(value)) await update($, usageAtom, () => value)
+}
+
+// Reads the usage again (a long turn moves the context) and redraws: the countdowns are computed when drawn.
+function tick($: EngineInterface): void {
+  if (isTicking) return
+  isTicking = true
+  try {
+    $.clock.every(TICK_MS, () => void readUsage($).finally(() => $.ui.invalidate('ui.render')))
+  } catch {
+    isTicking = false
+  }
+}
+
 // No surface (claude -p): nothing to open.
 async function open($: EngineInterface): Promise<void> {
   if (isClosedByPerson || (await $.session.surfaces()).length === 0) return
@@ -124,7 +184,21 @@ export function fromOptions(options: PluginOptions | undefined): Display {
     if (value) hiddenLabels.delete(label)
     else hiddenLabels.add(label)
   }
-  return { showFolder: flag('showFolder'), showBranch: flag('showBranch'), showModel: flag('showModel'), hiddenLabels }
+  const count = (key: 'ctxWarnK' | 'ctxAlertK' | 'quotaWarnPct' | 'quotaAlertPct') => {
+    const value = values[key]
+    return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : DISPLAY[key]
+  }
+  return {
+    showFolder: flag('showFolder'),
+    showBranch: flag('showBranch'),
+    showModel: flag('showModel'),
+    hiddenLabels,
+    showUsage: typeof values.showUsage === 'boolean' ? values.showUsage : DISPLAY.showUsage,
+    ctxWarnK: count('ctxWarnK'),
+    ctxAlertK: count('ctxAlertK'),
+    quotaWarnPct: count('quotaWarnPct'),
+    quotaAlertPct: count('quotaAlertPct'),
+  }
 }
 
 export const register: Register = (on, options) => {
@@ -142,13 +216,24 @@ export const register: Register = (on, options) => {
     const started = await next(e)
     await $.command.register({ name: 'panel', description: 'Show the side panel of the session (title, folder, labels, sections)' })
     void readBase($)
+    void readUsage($)
+    tick($)
     void open($)
     return started
+  })
+
+  // Pushed by the engine after each main-thread turn and when a rate-limit window moves a point.
+  on('session.measure', async ($, e, next) => {
+    const done = await next(e)
+    void readUsage($)
+    return done
   })
 
   on('turn.complete', async ($, e, next) => {
     const done = await next(e)
     void readBase($)
+    void readUsage($)
+    tick($) // after a reload the timer is gone and no session.start follows
     return done
   })
 
@@ -172,15 +257,20 @@ export const register: Register = (on, options) => {
     const context = ((await $.state.get(CONTEXT as never)) as { value?: Context }).value ?? {}
     const home = await $.env.get('HOME')
     const hasHead = pushed.some(one => one.zone === 'head' && one.blocks.length > 0)
-    const all = sortSections([baseSection(await read($, base), context, home, hasHead, display), ...pushed])
+    const info = await read($, base)
+    const usage = await read($, usageAtom)
+    const now = await $.clock.now().catch(() => Date.now())
+    const all = sortSections([baseSection(info, context, home, hasHead, display, usage, now), ...pushed])
     const draw = (block: PanelBlock) => drawBlock(ui, block, isInline, width)
 
     if (isInline) {
       const blocksOf = (zone: PanelInlineZone) =>
         all.filter(one => one.inline?.zone === zone).flatMap(one => one.inline!.blocks.filter(block => !DOCK_ONLY.has(block.type)))
       const [top, line, bottom] = [blocksOf('top'), blocksOf('line'), blocksOf('bottom')]
+      const first = display.showUsage ? inlineRow(info, home, usage, now, display) : []
       return (
         <Box flexDirection="column">
+          {first.length > 0 && <Box flexDirection="row" flexShrink={0}>{first.map(seg => <Text {...textProps(seg)}>{seg.text}</Text>)}</Box>}
           {top.map(draw)}
           {line.length > 0 && <Box flexDirection="row" columnGap={2} flexWrap="wrap">{line.map(draw)}</Box>}
           {bottom.map(draw)}
@@ -206,10 +296,18 @@ export const register: Register = (on, options) => {
 }
 
 /**
- * Zone `session`: session title, folder, branch, model, labels valid now (without task / file when `hasHead`: a
+ * Zone `session`: session title, folder, branch, model, usage rows (Context, 5h, 7d), labels valid now (without task / file when `hasHead`: a
  * contribution shows the task); nothing for what is unknown or hidden by the options.
  */
-export function baseSection(info: PanelBase, context: Context, home?: string, hasHead = false, options: Display = DISPLAY): PanelSection {
+export function baseSection(
+  info: PanelBase,
+  context: Context,
+  home?: string,
+  hasHead = false,
+  options: Display = DISPLAY,
+  usage?: PanelUsage,
+  now = 0,
+): PanelSection {
   const cwd = home && info.cwd.startsWith(home) ? `~${info.cwd.slice(home.length)}` : info.cwd
   const short = (value: string) => (home && value.startsWith(`${home}/`) ? `~${value.slice(home.length)}` : value)
   const isShown = (key: string) => !options.hiddenLabels.has(key) && !(hasHead && TASK_LABELS.has(key))
@@ -218,9 +316,81 @@ export function baseSection(info: PanelBase, context: Context, home?: string, ha
   const blocks: PanelBlock[] = []
   if (context.title) blocks.push({ type: 'heading', text: context.title })
   if (meta.length) blocks.push({ type: 'meta', items: meta })
+  if (options.showUsage && usage) {
+    const rows = usageRows(usage, now, options)
+    if (rows.length) {
+      blocks.push({
+        type: 'items',
+        items: rows.map(row => ({ text: row.label, tone: 'dim', notes: row.segments.map(seg => ({ text: seg.text.trim(), tone: seg.tone ?? 'default' })) })),
+      })
+    }
+  }
   if (labels.length) blocks.push({ type: 'rows', rows: labels.map(([key, value]) => ({ text: key, tone: 'dim', value: short(value) })) })
   // Nothing inline: a session without a task shows nothing above the prompt.
   return { id: 'session', zone: 'session', order: 0, blocks }
+}
+
+type Seg = { text: string; tone?: PanelTone; isBold?: boolean }
+
+const SEP: Seg = { text: ' | ', tone: 'dim' }
+const QUOTAS: Record<PanelLimit['kind'], string> = { five_hour: '5h', seven_day: '7d' }
+const BAR_USAGE = 10
+
+/** `<d>d<h>h` from a day, `<h>h<mm>` from an hour, else `<m>min`. */
+export function duration(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000))
+  if (s >= 86_400) return `${Math.floor(s / 86_400)}d${Math.floor((s % 86_400) / 3600)}h`
+  if (s >= 3600) return `${Math.floor(s / 3600)}h${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}`
+  return `${Math.floor(s / 60)}min`
+}
+
+/** Context part: bar relative to the alert threshold, tokens, window, percent, hint; none when the tokens are unknown. */
+export function contextSegments(usage: PanelUsage, options: Display): Seg[] {
+  if (usage.tokens === undefined) return []
+  const warn = options.ctxWarnK * 1000
+  const alert = options.ctxAlertK * 1000
+  const tone: PanelTone = usage.tokens >= alert ? 'error' : usage.tokens >= warn ? 'warning' : 'success'
+  const hint = tone === 'error' ? ' !! /clear or /compact' : tone === 'warning' ? ' ! consider /compact' : ''
+  const filled = Math.min(BAR_USAGE, Math.floor((usage.tokens * BAR_USAGE) / alert))
+  const bar = '#'.repeat(filled) + '.'.repeat(BAR_USAGE - filled)
+  const size = usage.window ? `/${Math.floor(usage.window / 1000)}k` : ''
+  const percent = usage.percent === undefined ? '' : ` (${Math.floor(usage.percent)}%)`
+  const segments: Seg[] = [{ text: `[${bar}] ${Math.floor(usage.tokens / 1000)}k${size}${percent}`, tone }]
+  if (hint) segments.push({ text: hint, tone })
+  return segments
+}
+
+/** Quota part: `<pct>%` colored by the thresholds, then the dim countdown to the reset. */
+export function quotaSegments(limit: PanelLimit, now: number, options: Display): Seg[] {
+  const percent = Math.floor(limit.percent)
+  const tone: PanelTone = percent < options.quotaWarnPct ? 'success' : percent < options.quotaAlertPct ? 'warning' : 'error'
+  const segments: Seg[] = [{ text: `${percent}%`, tone }]
+  if (limit.resetsAt !== undefined) segments.push({ text: ` reset ${duration(limit.resetsAt - now)}`, tone: 'dim' })
+  return segments
+}
+
+/** Rows `Context`, `5h`, `7d`: the ones known now. */
+function usageRows(usage: PanelUsage, now: number, options: Display): { label: string; segments: Seg[] }[] {
+  const rows: { label: string; segments: Seg[] }[] = []
+  const context = contextSegments(usage, options)
+  if (context.length) rows.push({ label: 'Context', segments: context })
+  for (const limit of usage.limits) rows.push({ label: QUOTAS[limit.kind], segments: quotaSegments(limit, now, options) })
+  return rows
+}
+
+/**
+ * First row above the prompt: folder, model, context, quotas, joined by a dim bar. Empty when nothing is known
+ * (the session has no row until its base is read).
+ */
+export function inlineRow(info: PanelBase, home: string | undefined, usage: PanelUsage, now: number, options: Display = DISPLAY): Seg[] {
+  const cwd = home && info.cwd.startsWith(home) ? `~${info.cwd.slice(home.length)}` : info.cwd
+  const parts: Seg[][] = []
+  if (options.showFolder && cwd) parts.push([{ text: cwd, tone: 'active', isBold: true }])
+  if (options.showModel && info.model) parts.push([{ text: info.model }])
+  const context = contextSegments(usage, options)
+  if (context.length) parts.push(context)
+  for (const limit of usage.limits) parts.push([{ text: `${QUOTAS[limit.kind]} ` }, ...quotaSegments(limit, now, options)])
+  return parts.flatMap((part, at) => (at === 0 ? part : [SEP, ...part]))
 }
 
 type Ui = ReturnType<EngineInterface['ui']['resolve']>
