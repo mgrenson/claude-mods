@@ -59,7 +59,7 @@ class TestOdoo(unittest.TestCase):
         url = "https://www.odoo.com/odoo/project.task/1234567"
         self.assertEqual(odoo.state({"project": "clients/acme", "task": "clients/acme/1234567"}, self.settings),
                          {"client": "acme", "version": "18.0", "flow": "staging", "taskId": "1234567",
-                          "links": [{"label": "Odoo", "href": url, "text": "#1234567"}]})
+                          "links": [{"label": "Task", "href": url, "text": "#1234567"}]})
         # session of the client without task: no link, no worktree
         self.assertEqual(odoo.state({"project": "clients/acme"}, self.settings),
                          {"client": "acme", "version": "18.0", "flow": "staging", "links": []})

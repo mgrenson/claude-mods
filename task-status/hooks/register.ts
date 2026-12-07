@@ -258,7 +258,7 @@ export function sectionsOf(pane: TaskPane, usage?: TaskUsage, hasGhPr = false, o
       id: 'task-links',
       zone: 'links',
       order: 10,
-      blocks: [{ type: 'links', links: [{ label: 'PR', href: pane.prUrl, text }] }],
+      blocks: [{ type: 'rows', rows: [{ text: 'PR', tone: 'dim', value: text.replace(/^.* #/, '#'), href: pane.prUrl }] }],
       inline: { zone: 'line', blocks: [{ type: 'links', links: [{ label: 'PR', href: pane.prUrl, text }] }] },
     })
   }

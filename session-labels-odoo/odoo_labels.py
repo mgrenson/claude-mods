@@ -249,7 +249,7 @@ def state(labels, settings=None):
     if task_id.isdigit():
         out["taskId"] = task_id
         url = fill(settings["task_url"], client, task_id)
-        out["links"].append({"label": "Odoo", "href": url, "text": f"#{task_id}"})
+        out["links"].append({"label": "Task", "href": url, "text": f"#{task_id}"})
         worktree = task_worktree(task_id, settings)
         if worktree:
             out["worktree"] = worktree

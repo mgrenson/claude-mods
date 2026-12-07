@@ -1,6 +1,6 @@
 {
   "name": "session-labels-odoo-mgr",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Odoo sessions, author's own setup: link to the local instance (URL given by the helper script statusline_odoo, from the folder of the option odooTools) beside the odoo.com link of session-labels-odoo",
   "dependencies": [
     "session-labels-odoo"

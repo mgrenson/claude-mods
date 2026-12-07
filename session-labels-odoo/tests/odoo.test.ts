@@ -11,7 +11,7 @@ const TASK: OdooSession = {
   flow: 'branch',
   worktree: '/wt/acme-4321',
   branch: 'acme-4321-x',
-  links: [{ label: 'Odoo', href: 'https://www.odoo.com/odoo/project.task/4321', text: '#4321' }],
+  links: [{ label: 'Task', href: 'https://www.odoo.com/odoo/project.task/4321', text: '#4321' }],
 }
 
 declare function setTimeout(fn: () => void, ms: number): unknown
@@ -20,22 +20,33 @@ async function settled() {
   for (let i = 0; i < 20; i++) await new Promise<void>(resolve => setTimeout(resolve, 10))
 }
 
-test('a task session: meta in head, link of the task in links (inline: #id)', () => {
-  const [head, links] = sectionsOf(TASK)
-  expect(head).toEqual({ id: 'odoo-head', zone: 'head', order: 1, blocks: [{ type: 'meta', items: ['#4321', 'acme', '18.0', 'acme-4321-x'] }] })
-  expect(links?.blocks).toEqual([{ type: 'links', links: TASK.links }])
-  expect(links?.inline).toEqual({ zone: 'line', blocks: [{ type: 'links', links: [{ ...TASK.links![0]!, label: '#4321' }] }] })
+const TASK_ROW = { text: 'Task', tone: 'dim', value: '#4321', href: TASK.links![0]!.href }
+const row = (text: string, value: string) => ({ text, tone: 'dim', value, valueTone: 'default' })
+
+test('a task session: rows Task (link), Version, Branch in head (inline: #id)', () => {
+  const [head, ...rest] = sectionsOf(TASK)
+  expect(rest).toEqual([])
+  expect(head?.zone).toBe('head')
+  expect(head?.blocks).toEqual([{ type: 'rows', rows: [TASK_ROW, row('Version', '18.0'), row('Branch', 'acme-4321-x')] }])
+  expect(head?.inline).toEqual({ zone: 'line', blocks: [{ type: 'links', links: [{ ...TASK.links![0]!, label: '#4321' }] }] })
 })
 
-test('the flow of the task wins over the one of the client', () => {
-  expect(sectionsOf(TASK, 'staging')[0]?.blocks).toEqual([{ type: 'meta', items: ['#4321', 'acme', '18.0', 'acme-4321-x', 'staging flow'] }])
-  expect(sectionsOf({ ...TASK, flow: 'staging' })[0]?.blocks[0]).toEqual({ type: 'meta', items: ['#4321', 'acme', '18.0', 'acme-4321-x', 'staging flow'] })
+test('the branch shown by side-panel is not repeated', () => {
+  expect(sectionsOf(TASK, '', 'acme-4321-x')[0]?.blocks).toEqual([{ type: 'rows', rows: [TASK_ROW, row('Version', '18.0')] }])
+  expect(sectionsOf(TASK, '', 'main')[0]?.blocks).toEqual([{ type: 'rows', rows: [TASK_ROW, row('Version', '18.0'), row('Branch', 'acme-4321-x')] }])
 })
 
-test('a client session without task: meta only; outside Odoo: nothing', () => {
+test('the flow of the task wins over the one of the client; shown only when staging', () => {
+  const flowRow = row('Flow', 'staging')
+  expect(sectionsOf(TASK, 'staging', 'acme-4321-x')[0]?.blocks).toEqual([{ type: 'rows', rows: [TASK_ROW, row('Version', '18.0'), flowRow] }])
+  expect(sectionsOf({ ...TASK, flow: 'staging' }, '', 'acme-4321-x')[0]?.blocks).toEqual([{ type: 'rows', rows: [TASK_ROW, row('Version', '18.0'), flowRow] }])
+})
+
+test('a client session without task: Version only; outside Odoo: nothing', () => {
   expect(sectionsOf({ client: 'acme', version: '18.0', links: [] })).toEqual([
-    { id: 'odoo-head', zone: 'head', order: 1, blocks: [{ type: 'meta', items: ['acme', '18.0'] }] },
+    { id: 'odoo-head', zone: 'head', order: 1, blocks: [{ type: 'rows', rows: [row('Version', '18.0')] }] },
   ])
+  expect(sectionsOf({ client: 'acme', links: [] })).toEqual([])
   expect(sectionsOf({})).toEqual([])
 })
 

@@ -1,6 +1,6 @@
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { OdooSession, PanelSection } from '../types'
+import type { OdooSession, PanelRow, PanelSection } from '../types'
 
 // Read by any plugin with $.state.get({ plugin: 'session-labels-odoo', key: 'odoo' }), followed by a state.set hook.
 const ODOO = { plugin: 'session-labels-odoo', key: 'odoo' } as const
@@ -8,6 +8,9 @@ const ODOO = { plugin: 'session-labels-odoo', key: 'odoo' } as const
 const NOW = { plugin: 'session-labels', key: 'now' } as const
 // Flow of the task, published by task-status, read without a dependency: it wins over the flow of the client.
 const TASK = { plugin: 'task-status', key: 'pane' } as const
+// Branch shown by side-panel (Branch row), read without a dependency: the branch of the task is shown only when it differs.
+const BASE = { plugin: 'side-panel', key: 'base' } as const
+// odoo-links: pushed by older versions, removed
 const IDS = ['odoo-head', 'odoo-links'] as const
 
 // Module state: starts over on a reload.
@@ -37,6 +40,18 @@ async function readTaskFlow($: EngineInterface): Promise<string> {
   return (((await $.state.get(TASK as never)) as { value?: { flow?: string } }).value?.flow ?? '') as string
 }
 
+async function readShownBranch($: EngineInterface): Promise<string> {
+  try {
+    return (((await $.state.get(BASE as never)) as { value?: { branch?: string } }).value?.branch ?? '') as string
+  } catch {
+    return ''
+  }
+}
+
+async function sectionsNow($: EngineInterface, odoo: OdooSession): Promise<PanelSection[]> {
+  return sectionsOf(odoo, await readTaskFlow($), await readShownBranch($))
+}
+
 // Reads the state from the labels, publishes it when it changed, pushes the sections; calls made while it runs are grouped into one more read.
 export async function refresh($: EngineInterface): Promise<void> {
   if (isReading) {
@@ -50,7 +65,7 @@ export async function refresh($: EngineInterface): Promise<void> {
       const odoo = await readOdoo($, await readLabels($))
       const previous = (await $.state.get(ODOO)).value
       if (JSON.stringify(previous) !== JSON.stringify(odoo)) await $.state.set(ODOO, odoo)
-      await push($, sectionsOf(odoo, await readTaskFlow($)))
+      await push($, await sectionsNow($, odoo))
       await watch($, odoo.worktree ?? '')
     } while (isAgain)
   } finally {
@@ -58,10 +73,10 @@ export async function refresh($: EngineInterface): Promise<void> {
   }
 }
 
-// The flow of the task changed: the head is drawn again from the state published (not read again).
+// The flow of the task or the branch shown by side-panel changed: drawn again from the state published (not read again).
 async function repush($: EngineInterface): Promise<void> {
   const odoo = (await $.state.get(ODOO)).value
-  if (odoo) await push($, sectionsOf(odoo, await readTaskFlow($)))
+  if (odoo) await push($, await sectionsNow($, odoo))
 }
 
 async function push($: EngineInterface, sections: PanelSection[]): Promise<void> {
@@ -88,21 +103,24 @@ async function watch($: EngineInterface, dir: string): Promise<void> {
   watched = dir
 }
 
-/** Contributions to side-panel: meta of the session in `head` (after the title of the task), link of the task in `links`. */
-export function sectionsOf(odoo: OdooSession, taskFlow = ''): PanelSection[] {
+/**
+ * Contribution to side-panel, zone `head` (after the title of the task): one row each for the links (Task), the
+ * version, the flow when staging, the branch of the worktree when side-panel shows none or another one (`shownBranch`).
+ */
+export function sectionsOf(odoo: OdooSession, taskFlow = '', shownBranch = ''): PanelSection[] {
   if (odoo.error) return [{ id: 'odoo-head', zone: 'head', order: 1, blocks: [{ type: 'text', text: odoo.error, tone: 'error' }] }]
   if (!odoo.client) return []
   const flow = taskFlow || odoo.flow
-  const meta = [odoo.taskId && `#${odoo.taskId}`, odoo.client, odoo.version, odoo.branch, flow === 'staging' && 'staging flow']
-  const sections: PanelSection[] = [
-    { id: 'odoo-head', zone: 'head', order: 1, blocks: [{ type: 'meta', items: meta.filter((one): one is string => Boolean(one)) }] },
-  ]
   const links = odoo.links ?? []
-  if (links.length) {
-    const inline = links.map(link => ({ ...link, label: link.text }))
-    sections.push({ id: 'odoo-links', zone: 'links', order: 0, blocks: [{ type: 'links', links }], inline: { zone: 'line', blocks: [{ type: 'links', links: inline }] } })
-  }
-  return sections
+  const rows: PanelRow[] = links.map(link => ({ text: link.label, tone: 'dim', value: link.text, href: link.href }))
+  const row = (text: string, value: string): PanelRow => ({ text, tone: 'dim', value, valueTone: 'default' })
+  if (odoo.version) rows.push(row('Version', odoo.version))
+  if (flow === 'staging') rows.push(row('Flow', flow))
+  if (odoo.branch && odoo.branch !== shownBranch) rows.push(row('Branch', odoo.branch))
+  if (!rows.length) return []
+  const section: PanelSection = { id: 'odoo-head', zone: 'head', order: 1, blocks: [{ type: 'rows', rows }] }
+  if (links.length) section.inline = { zone: 'line', blocks: [{ type: 'links', links: links.map(link => ({ ...link, label: link.text })) }] }
+  return [section]
 }
 
 function changedLabels(before: unknown, after: unknown): boolean {
@@ -143,6 +161,10 @@ export const register: Register = on => {
     if (write.plugin === 'task-status' && write.key === 'pane') {
       const flow = (one: unknown) => (one as { flow?: string } | undefined)?.flow ?? ''
       if (flow(write.previous) !== flow(write.value)) void repush($)
+    }
+    if (write.plugin === 'side-panel' && write.key === 'base') {
+      const branch = (one: unknown) => (one as { branch?: string } | undefined)?.branch ?? ''
+      if (branch(write.previous) !== branch(write.value)) void repush($)
     }
     return set
   })

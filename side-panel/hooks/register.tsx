@@ -107,7 +107,7 @@ export function byZone(list: PanelSection[]): PanelSection[][] {
   const groups: PanelSection[][] = []
   for (const one of list) {
     const last = groups.at(-1)
-    if (last && last[0]!.zone === one.zone) last.push(one)
+    if (last && groupOf(last[0]!.zone) === groupOf(one.zone)) last.push(one)
     else groups.push([one])
   }
   return groups
@@ -345,16 +345,23 @@ export const register: Register = (on, options) => {
   })
 }
 
+/** Zones drawn as one block: `links` follows `head` (rows of the task: Task, Version, Local, PR...). */
+function groupOf(zone: PanelSection['zone']): PanelSection['zone'] {
+  return zone === 'links' ? 'head' : zone
+}
+
 /** A count row (pills) and its progress bar are drawn together, without the empty row between blocks. */
 export function isJoined(before: PanelBlock, block: PanelBlock): boolean {
   return before.type === 'pills' && block.type === 'progress'
 }
 
 /**
- * Whether a rule separates two zones: not when the next one opens on a progress bar (its count row above it
- * included) or a frame, nor when the previous one ends on a frame.
+ * Whether a rule separates two zones: not between the session and the rows of the task (`head` / `links`), nor when
+ * the next one opens on a progress bar (its count row above it included) or a frame, nor when the previous one ends
+ * on a frame.
  */
 export function isRuled(before: PanelSection[], after: PanelSection[]): boolean {
+  if (before[0]!.zone === 'session' && groupOf(after[0]!.zone) === 'head') return false
   const first = after[0]!.blocks
   const opensOnBar = first[0]?.type === 'progress' || (first[1] !== undefined && isJoined(first[0]!, first[1]))
   return !opensOnBar && first[0]?.type !== 'callout' && before.at(-1)!.blocks.at(-1)?.type !== 'callout'

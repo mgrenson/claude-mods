@@ -6,7 +6,8 @@ export type OdooSession = { client?: string; taskId?: string }
 
 // Contract of side-panel, declared here without a dependency: called softly (`try { ... } catch {}`).
 export type PanelLink = { label: string; href: string; text: string }
-export type PanelBlock = { type: 'links'; links: PanelLink[] } | { type: 'text'; text: string; tone?: 'error' }
+export type PanelRow = { text: string; tone?: 'dim'; value: string; href?: string }
+export type PanelBlock = { type: 'links'; links: PanelLink[] } | { type: 'rows'; rows: PanelRow[] } | { type: 'text'; text: string; tone?: 'error' }
 export type PanelSection = {
   id: string
   zone: string

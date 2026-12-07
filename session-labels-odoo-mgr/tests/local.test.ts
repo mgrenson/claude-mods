@@ -9,10 +9,10 @@ async function settled() {
   for (let i = 0; i < 20; i++) await new Promise<void>(resolve => setTimeout(resolve, 10))
 }
 
-test('the local URL is a link in the zone links', () => {
+test('the local URL is a row Local (link) in the zone links', () => {
   const link = { label: 'Local', href: 'http://acme-4321.localhost:18101/odoo', text: 'acme-4321.localhost:18101/odoo' }
   expect(sectionsOf({ url: link.href })).toEqual([
-    { id: 'odoo-local', zone: 'links', order: 1, blocks: [{ type: 'links', links: [link] }], inline: { zone: 'line', blocks: [{ type: 'links', links: [link] }] } },
+    { id: 'odoo-local', zone: 'links', order: 1, blocks: [{ type: 'rows', rows: [{ text: 'Local', tone: 'dim', value: link.text, href: link.href }] }], inline: { zone: 'line', blocks: [{ type: 'links', links: [link] }] } },
   ])
   expect(sectionsOf({})).toEqual([])
 })

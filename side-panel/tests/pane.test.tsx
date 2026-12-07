@@ -190,8 +190,9 @@ test('docked, the zones are drawn in order with their blocks', async ($, on) => 
     expect((await ui.find({ type: 'Text', text: /^22.84/ }))?.text).toBe('22.84 $')
     expect((await ui.find({ type: 'Text', text: /^agents$/ }))?.text).toBe('agents')
     // Zones session, head, status, cost, next, somewhere (usage empty: no base read): a rule across the width between
-    // session and head, status and cost; an empty row before status (opens on its bar), and around next (a frame)
-    expect((await ui.findAll({ type: 'Text', text: /^─{60}$/ })).length).toBe(2)
+    // status and cost; an empty row between session and head (rows of the task), before status (opens on its bar),
+    // and around next (a frame)
+    expect((await ui.findAll({ type: 'Text', text: /^─{60}$/ })).length).toBe(1)
     await ui.unmount()
   }
 })
@@ -288,15 +289,20 @@ test('a rule between zones, not beside a progress bar or a frame; a count row jo
   expect(isRuled(zone(text), zone(pills, text))).toBe(true)
   expect(isRuled(zone(text), zone(callout))).toBe(false)
   expect(isRuled(zone(callout), zone(text))).toBe(false)
+  const at = (name: string): PanelSection[] => [{ id: 'x', zone: name as never, order: 0, blocks: [text] }]
+  expect(isRuled(at('session'), at('head'))).toBe(false)
+  expect(isRuled(at('session'), at('links'))).toBe(false)
+  expect(isRuled(at('session'), at('cost'))).toBe(true)
   expect(isJoined(pills, progress)).toBe(true)
   expect(isJoined(progress, pills)).toBe(false)
 })
 
-test('sections are grouped by zone, in order', () => {
+test('sections are grouped by zone, in order; links joined to head', () => {
   const a: PanelSection = { id: 'a', zone: 'head', order: 0, blocks: [] }
   const b: PanelSection = { id: 'b', zone: 'head', order: 1, blocks: [] }
   const c: PanelSection = { id: 'c', zone: 'links', order: 0, blocks: [] }
-  expect(byZone([a, b, c]).map(group => group.map(one => one.id))).toEqual([['a', 'b'], ['c']])
+  const d: PanelSection = { id: 'd', zone: 'status', order: 0, blocks: [] }
+  expect(byZone([a, b, c, d]).map(group => group.map(one => one.id))).toEqual([['a', 'b', 'c'], ['d']])
 })
 
 test('options: folder, branch, model and labels shown or hidden', () => {

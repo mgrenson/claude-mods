@@ -60,7 +60,9 @@ export type PanelText = { text: string; tone?: PanelTone; isBold?: boolean }
 export type PanelLink = { label: string; href: string; text: string }
 export type PanelSegment = { value: number; tone: PanelTone }
 export type PanelItem = PanelText & { icon?: string; notes?: PanelText[]; value?: string; bar?: PanelSegment[] }
+export type PanelRow = PanelText & { value: string; valueTone?: PanelTone; href?: string; notes?: PanelText[] }
 export type PanelBlock =
+  | { type: 'rows'; rows: PanelRow[] }
   | { type: 'heading'; text: string }
   | { type: 'meta'; items: string[] }
   | { type: 'links'; links: PanelLink[] }

@@ -36,14 +36,13 @@ test('gh answers: open PR of a branch, closed one forgotten, failure on a known 
   expect(prOf({ via: 'ref', ref: 'odoo-ps/acme#12' }, { exitCode: 1, stdout: '' })).toBeUndefined()
 })
 
-test('section: link and state pill docked, PR #n inline', () => {
+test('section: row PR (link, state in its color) docked, PR #n inline', () => {
   const [one] = sectionsOf(PR)
   expect(one?.blocks).toEqual([
-    { type: 'links', links: [{ label: 'PR', href: PR.url, text: 'acme #12' }] },
-    { type: 'pills', pills: [{ text: 'Approved', tone: 'success' }] },
+    { type: 'rows', rows: [{ text: 'PR', tone: 'dim', value: '#12', href: PR.url, notes: [{ text: 'Approved', tone: 'success' }] }] },
   ])
   expect(one?.inline?.blocks).toEqual([{ type: 'links', links: [{ label: 'PR #12', href: PR.url, text: 'acme #12' }] }])
-  expect(sectionsOf({ ...PR, state: 'MERGED' })[0]?.blocks[1]).toEqual({ type: 'pills', pills: [{ text: 'Merged', tone: 'lavender' }] })
+  expect(sectionsOf({ ...PR, state: 'MERGED' })[0]?.blocks[0]).toEqual({ type: 'rows', rows: [{ text: 'PR', tone: 'dim', value: '#12', href: PR.url, notes: [{ text: 'Merged', tone: 'lavender' }] }] })
   expect(sectionsOf(null)).toEqual([])
 })
 

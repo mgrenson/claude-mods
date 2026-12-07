@@ -114,7 +114,7 @@ const STATES: Record<string, { text: string; tone: PanelTone }> = {
   CLOSED: { text: 'Closed', tone: 'inactive' },
 }
 
-/** Link of the PR and a pill of its state in the zone `links`; inline: `PR #n`. */
+/** Row PR in the zone `links`: number (link) then its state in its color; inline: `PR #n`. */
 export function sectionsOf(pr: GhPr): PanelSection[] {
   if (!pr) return []
   const state = (pr.state === 'OPEN' && STATES[pr.reviewDecision]) || STATES[pr.state] || { text: pr.state, tone: 'default' as const }
@@ -123,7 +123,7 @@ export function sectionsOf(pr: GhPr): PanelSection[] {
     id: ID,
     zone: 'links',
     order: 5,
-    blocks: [{ type: 'links', links: [{ label: 'PR', href: pr.url, text }] }, { type: 'pills', pills: [state] }],
+    blocks: [{ type: 'rows', rows: [{ text: 'PR', tone: 'dim', value: `#${pr.number}`, href: pr.url, notes: [state] }] }],
     inline: { zone: 'line', blocks: [{ type: 'links', links: [{ label: `PR #${pr.number}`, href: pr.url, text }] }] },
   }]
 }

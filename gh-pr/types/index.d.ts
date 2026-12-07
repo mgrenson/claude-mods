@@ -24,7 +24,8 @@ export type GhPrApi = { watch: (args: GhPrWatch) => Promise<void> }
 export type PanelTone = 'default' | 'dim' | 'inactive' | 'success' | 'warning' | 'error' | 'active' | 'accent' | 'pink' | 'lavender'
 export type PanelText = { text: string; tone?: PanelTone; isBold?: boolean }
 export type PanelLink = { label: string; href: string; text: string }
-export type PanelBlock = { type: 'links'; links: PanelLink[] } | { type: 'pills'; pills: PanelText[]; right?: string }
+export type PanelRow = PanelText & { value: string; valueTone?: PanelTone; href?: string; notes?: PanelText[] }
+export type PanelBlock = { type: 'links'; links: PanelLink[] } | { type: 'rows'; rows: PanelRow[] }
 export type PanelSection = {
   id: string
   zone: string

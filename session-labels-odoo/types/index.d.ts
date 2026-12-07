@@ -20,9 +20,10 @@ export type OdooSession = {
 export type PanelTone = 'default' | 'dim' | 'inactive' | 'success' | 'warning' | 'error' | 'active' | 'accent' | 'pink' | 'lavender'
 export type PanelText = { text: string; tone?: PanelTone; isBold?: boolean }
 export type PanelLink = { label: string; href: string; text: string }
+export type PanelRow = PanelText & { value: string; valueTone?: PanelTone; href?: string; notes?: PanelText[] }
 export type PanelBlock =
   | { type: 'heading'; text: string }
-  | { type: 'meta'; items: string[] }
+  | { type: 'rows'; rows: PanelRow[] }
   | { type: 'links'; links: PanelLink[] }
   | ({ type: 'text' } & PanelText)
 export type PanelSection = {

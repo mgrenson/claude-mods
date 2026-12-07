@@ -56,12 +56,13 @@ async function push($: EngineInterface, sections: PanelSection[]): Promise<void>
   }
 }
 
-/** Link to the local instance in the zone `links`, after the link of the task. */
+/** Row Local (link to the local instance) in the zone `links`, after the rows of the task. */
 export function sectionsOf(local: OdooLocal): PanelSection[] {
   if (local.error) return [{ id: ID, zone: 'links', order: 1, blocks: [{ type: 'text', text: local.error, tone: 'error' }] }]
   if (!local.url) return []
-  const link = { label: 'Local', href: local.url, text: local.url.replace(/^https?:\/\//, '') }
-  return [{ id: ID, zone: 'links', order: 1, blocks: [{ type: 'links', links: [link] }], inline: { zone: 'line', blocks: [{ type: 'links', links: [link] }] } }]
+  const text = local.url.replace(/^https?:\/\//, '')
+  const link = { label: 'Local', href: local.url, text }
+  return [{ id: ID, zone: 'links', order: 1, blocks: [{ type: 'rows', rows: [{ text: 'Local', tone: 'dim', value: text, href: local.url }] }], inline: { zone: 'line', blocks: [{ type: 'links', links: [link] }] } }]
 }
 
 /** Environment of local_url.py from the plugin options. */

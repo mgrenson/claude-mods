@@ -32,7 +32,7 @@ test('a task in progress fills head, links, status, next and details', () => {
   const sections = byId(sectionsOf(ODOO))
   expect(Object.keys(sections).sort()).toEqual(['task-details', 'task-head', 'task-links', 'task-next', 'task-pills', 'task-status'])
   expect(sections['task-head']!.blocks).toEqual([{ type: 'heading', text: 'Change recurring tasks' }])
-  expect(sections['task-links']!.blocks).toEqual([{ type: 'links', links: [{ label: 'PR', href: ODOO.prUrl!, text: 'acme #12' }] }])
+  expect(sections['task-links']!.blocks).toEqual([{ type: 'rows', rows: [{ text: 'PR', tone: 'dim', value: '#12', href: ODOO.prUrl! }] }])
   const [pills, progress, items] = sections['task-status']!.blocks
   expect(pills).toEqual({ type: 'pills', pills: [{ text: 'KO: Local validation', tone: 'error' }], right: '1/4', empty: { text: ' ' } })
   expect(progress).toEqual({ type: 'progress', segments: [{ value: 1, tone: 'success' }, { value: 1, tone: 'active' }], total: 4 })
