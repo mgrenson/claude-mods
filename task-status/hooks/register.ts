@@ -8,6 +8,8 @@ const PANE = { plugin: 'task-status', key: 'pane' } as const
 const COST = { plugin: 'collect-usage', key: 'usage' } as const
 // PR of the session, published by gh-pr, read without a dependency: its state goes to the phases of the github mapping.
 const GH = { plugin: 'gh-pr', key: 'pr' } as const
+// Title of the session, published by session-labels, read without a dependency: the task title is shown only without it.
+const NOW = { plugin: 'session-labels', key: 'now' } as const
 // A Bash command that may change the task of the session or its state.
 const STATUS_COMMAND = /\btask-status\b/
 // Contributions to the zones of side-panel, all removed when the session has no task.
@@ -96,7 +98,7 @@ export async function refresh($: EngineInterface): Promise<TaskPane | undefined>
       pane = await readPane($)
       const previous = (await $.state.get(PANE)).value
       if (JSON.stringify(previous) !== JSON.stringify(pane)) await $.state.set(PANE, pane)
-      if (await hasPanel($)) await push($, sectionsOf(pane, await readUsage($), await hasGhPr($), display))
+      if (await hasPanel($)) await push($, sectionsOf(pane, await readUsage($), await hasGhPr($), display, await sessionTitle($)))
       await watch($, pane.task ? pane.pr ?? '' : '')
     } while (isAgain)
   } finally {
@@ -134,6 +136,11 @@ async function readGhPr($: EngineInterface): Promise<GhPr> {
 }
 
 // gh-pr shows the PR itself: the link of the task is drawn only without it.
+async function sessionTitle($: EngineInterface): Promise<string> {
+  const now = ((await $.state.get(NOW as never)) as { value?: { title?: unknown } }).value
+  return typeof now?.title === 'string' ? now.title : ''
+}
+
 async function hasGhPr($: EngineInterface): Promise<boolean> {
   return Boolean(await readGhPr($))
 }
@@ -154,7 +161,7 @@ async function readUsage($: EngineInterface): Promise<TaskUsage | undefined> {
 async function repush($: EngineInterface): Promise<void> {
   if (!(await hasPanel($))) return
   const pane = (await $.state.get(PANE)).value
-  if (pane) await push($, sectionsOf(pane, await readUsage($), await hasGhPr($), display))
+  if (pane) await push($, sectionsOf(pane, await readUsage($), await hasGhPr($), display, await sessionTitle($)))
 }
 
 // Pushes the sections when they changed (all of them after a reload: nothing pushed yet), removes the ones gone.
@@ -184,9 +191,10 @@ function badgeTone(badge: string): PanelTone {
 /**
  * The contributions of a task to the zones of side-panel (head, links, status, next, details); none without a task.
  * With the cost of the task (`usage`, same task): amount and bar (orchestrator / agents) on each phase, legend above.
- * `hasGhPr`: gh-pr shows the PR, no link of the task. `options`: what is shown (plugin options).
+ * `hasGhPr`: gh-pr shows the PR, no link of the task. `options`: what is shown (plugin options). `title`: title of the
+ * session; the pane shows one title only, the task title when the session has none.
  */
-export function sectionsOf(pane: TaskPane, usage?: TaskUsage, hasGhPr = false, options: Display = DISPLAY): PanelSection[] {
+export function sectionsOf(pane: TaskPane, usage?: TaskUsage, hasGhPr = false, options: Display = DISPLAY, title = ''): PanelSection[] {
   if (pane.error) return [{ id: 'task-head', zone: 'head', order: 0, blocks: [{ type: 'text', text: pane.error, tone: 'error' }] }]
   if (!pane.task) return []
   const phases = pane.phases ?? []
@@ -217,11 +225,11 @@ export function sectionsOf(pane: TaskPane, usage?: TaskUsage, hasGhPr = false, o
   const pills = badges.filter(badge => !onPhases.has(badge)).map(text => ({ text, tone: badgeTone(text) }))
   const active = phases.filter(phase => phase.state === 'active').length
 
-  const head: PanelBlock[] = [{ type: 'heading', text: pane.title || pane.task }]
+  const head: PanelBlock[] = title ? [] : [{ type: 'heading', text: pane.title || pane.task }]
   if (pane.closed) head.push({ type: 'meta', items: [`closed ${pane.closed.slice(0, 10)}`] })
   if (pane.warning) head.push({ type: 'text', text: pane.warning, tone: 'warning' })
   const sections: PanelSection[] = [
-    { id: 'task-head', zone: 'head', order: 0, blocks: head },
+    ...(head.length ? [{ id: 'task-head', zone: 'head', order: 0, blocks: head }] : []),
     {
       id: 'task-status',
       zone: 'status',
@@ -382,7 +390,10 @@ export const register: Register = (on, options) => {
   on('state.set', async ($, e, next) => {
     const set = await next(e)
     const write = e as { plugin?: string; key?: string; value?: unknown; previous?: unknown }
-    if (write.plugin === 'session-labels' && write.key === 'now' && changedTask(write.previous, write.value)) void refresh($)
+    if (write.plugin === 'session-labels' && write.key === 'now') {
+      if (changedTask(write.previous, write.value)) void refresh($)
+      else if (hasTitle(write.previous) !== hasTitle(write.value)) void repush($)
+    }
     if (write.plugin === 'collect-usage' && write.key === 'usage') void repush($)
     if (write.plugin === 'gh-pr' && write.key === 'pr' && JSON.stringify(write.previous ?? null) !== JSON.stringify(write.value ?? null)) {
       void applyGithub($, write.value as GhPr)
@@ -391,6 +402,10 @@ export const register: Register = (on, options) => {
   })
 
   on('command.run', { command: 'task' }, async ($, e) => taskCommand($, e.args))
+}
+
+function hasTitle(now: unknown): boolean {
+  return Boolean((now as { title?: unknown } | undefined)?.title)
 }
 
 function changedTask(before: unknown, after: unknown): boolean {

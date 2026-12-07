@@ -118,6 +118,14 @@ test('fromOptions: defaults for what is missing or wrong', () => {
   expect(fromOptions({ showNext: false })).toEqual({ ...all, showNext: false })
 })
 
+test('one title: the task title only when the session has none', () => {
+  const titled = byId(sectionsOf(ODOO, undefined, false, undefined, 'outils : acme'))
+  expect(titled['task-head']).toBeUndefined()
+  expect(titled['task-status']).toBeDefined()
+  const closed = byId(sectionsOf({ ...ODOO, closed: '2026-12-01T10:00:00' }, undefined, false, undefined, 'outils : acme'))
+  expect(closed['task-head']!.blocks).toEqual([{ type: 'meta', items: ['closed 2026-12-01'] }])
+})
+
 test('no task, no phase, an error', () => {
   expect(sectionsOf({})).toEqual([])
   const bare = byId(sectionsOf({ task: 'shared/bare', title: 'shared/bare', phases: [], done: 0, total: 0, badges: ['Done'] }))

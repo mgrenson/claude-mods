@@ -43,7 +43,7 @@ What it pushes uses the block vocabulary of side-panel ([README](../side-panel/R
 - `$.state` `{task-status, pane}` = `task-status pane --json` (title, phases in the order of the flow with passes and
   waits, badges, next, PR; `{}` without a task), contract in `types/index.d.ts`; read again at session start, at the
   end of each turn, after a Bash `task-status` command and when the labels `task` / `file` of session-labels change
-- sections pushed to side-panel (`$.panel.section`): zones `head` (title), `links` (PR), `status` (pills, progress,
+- sections pushed to side-panel (`$.panel.section`): zones `head` (task title, only when the session has no title: `$.state` `{session-labels, now}`; `closed`, warning), `links` (PR), `status` (pills, progress,
   phases; inline: phases on top, pills and count on the shared line), `next` (next action; inline: bottom), `details`
   (registered title when another one is shown); removed when the session has no task
 - with the cost of the task published by collect-usage (`$.state` `{collect-usage, usage}`, read without a

@@ -102,7 +102,7 @@ Full screen, next to the chat (order fixed by side-panel, unknown zone last):
 | zone | content | who |
 |---|---|---|
 | `session` | session title, cwd, branch, model, Context / 5h / 7d lines (option `showUsage`), labels (per the `showLabel<Key>` options, by default without `subject`, `phase`, `pass`; without `task` / `file` when a section fills `head`) | side-panel |
-| `head` | task title, `closed` (order 0); `#id · client · version · branch` (order 1) | task-status, session-labels-odoo |
+| `head` | task title (only when the session has no title), `closed` (order 0); `#id · client · version · branch` (order 1) | task-status, session-labels-odoo |
 | `links` | odoo.com link (order 0), Local (1), PR and its state (5); PR link of task-status (10, only without gh-pr) | session-labels-odoo, -mgr, gh-pr, task-status |
 | `status` | pills (KO, waits outside phases) and `done/total`, progress bar, cost legend, phases with dotted leaders, `×N`, wait, orchestrator / agents bar and amount | task-status |
 | `cost` | phases outside the task, task total, session, quota ratio, models without a price | collect-usage |

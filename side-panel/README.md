@@ -29,7 +29,7 @@ Fix the recurring filter                       session   title of the session
 ~/work/acme · main · claude-opus-5-5                     folder · branch · model
 project   acme                                           labels valid now
 
-Fix the recurring filter                       head      task title (task-status)
+                                               head      task title (task-status): only when the session has no title
 
 PR  ↗ my-repo #12                              links     PR link, then its state pill (gh-pr)
 
