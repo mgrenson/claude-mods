@@ -1,6 +1,6 @@
 {
   "name": "collect-usage",
-  "version": "0.10.0",
+  "version": "0.10.2",
   "description": "Token usage of every session (CLI collect-usage: journal, reports, quota ratio); cost of the session and of its task published for side-panel / task-status",
   "types": "./types/index.d.ts",
   "dependencies": [

@@ -64,7 +64,7 @@ flowchart LR
 4. **Tokens**: new calls of the session collected; session cost = its calls; with a label `task`, `usage.track` also collects the earlier sessions of the task and sums per phase / model, with the subagents share (`store.totals`, column `agent`).
 5. **Task**: `task-status show` gives profile, phases and file; `_unknown` split by `dispatch.py` (same shares for subagents); phases in profile order, `extra` for those outside the task state. 
 6. **Publication**: `$.state` `{collect-usage, usage}` (amounts in the currency of the options + their text: one form after `costAs`, subscription or `%` once the ratio is calibrated, else `... API`), written only when it changes.
-7. **Zones of side-panel** (soft call): `usage` (section `collect-usage-session`, after the quotas): Session, then the quota ratio (with `costAs` `subscription` / `quota`); `cost` (section `usage`): phases outside the task, models without a price, error; above the prompt: `≈ total` of the task.
+7. **Zones of side-panel** (soft call): `usage` (section `collect-usage-session`, after the quotas): Session; `cost` (section `usage`): phases outside the task, models without a price, error; above the prompt: `≈ total` of the task.
 8. **Phases**: task-status hears the `state.set` and pushes its sections again with, per phase, the amount and an orchestrator (orange) / agents (lavender) bar, and a legend above.
 
 ## CLI and backup

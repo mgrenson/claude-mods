@@ -115,7 +115,7 @@ export async function refresh($: EngineInterface): Promise<UsagePane | undefined
       usage = await readUsage($)
       const previous = (await $.state.get(USAGE)).value
       if (JSON.stringify(previous) !== JSON.stringify(usage)) await $.state.set(USAGE, usage)
-      if (await hasPanel($)) for (const section of sectionsOf(usage, display)) await push($, section)
+      if (await hasPanel($)) for (const section of sectionsOf(usage)) await push($, section)
     } while (isAgain)
   } finally {
     isReading = false
@@ -135,10 +135,10 @@ async function push($: EngineInterface, section: PanelSection): Promise<void> {
 }
 
 /**
- * Zone `usage` (under the quotas of side-panel): cost of the session, then the quota ratio when the amounts use it.
+ * Zone `usage` (under the quotas of side-panel): cost of the session.
  * Zone `cost`: phases out of the task, models without a price, an error; inline (line): `≈ total` of the task.
  */
-export function sectionsOf(usage: UsagePane, options: Display = DISPLAY): PanelSection[] {
+export function sectionsOf(usage: UsagePane): PanelSection[] {
   const session: PanelSection = { id: SESSION_SECTION, zone: 'usage', order: 1, blocks: [] }
   const cost: PanelSection = { id: COST_SECTION, zone: 'cost', order: 0, blocks: [] }
   if (usage.error) {
@@ -147,11 +147,6 @@ export function sectionsOf(usage: UsagePane, options: Display = DISPLAY): PanelS
   }
   const rows: PanelRow[] = []
   if (usage.session) rows.push({ text: 'Session', tone: 'dim', value: `≈ ${usage.session.text}`, valueTone: 'default' })
-  if (usage.ratio && options.costAs !== 'api') {
-    const { usdPerPct, pct } = usage.ratio
-    const value = `1 % of quota ≈ ${money(usdPerPct * (usage.rate ?? 1), usage.currency || '$')} API (over ${pct} %)`
-    rows.push({ text: '', tone: 'dim', value })
-  }
   if (rows.length) session.blocks.push({ type: 'rows', rows })
   const task = usage.task
   const extra = (task?.phases ?? []).filter(phase => phase.extra).map(phase => ({ text: phase.label, tone: 'dim' as const, value: `≈ ${phase.text}`, valueTone: 'default' as const }))

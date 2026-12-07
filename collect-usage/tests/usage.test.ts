@@ -38,7 +38,7 @@ test('amounts get one text after costAs: subscription (default), % of quota, API
   }
 })
 
-test('zone usage: session then quota ratio (in the currency); zone cost: phases out of the task, models without a price', () => {
+test('zone usage: session; zone cost: phases out of the task, models without a price', () => {
   const [session, cost] = sectionsOf(withText(RAW))
   expect(session).toEqual({
     id: 'collect-usage-session',
@@ -48,7 +48,6 @@ test('zone usage: session then quota ratio (in the currency); zone cost: phases 
       type: 'rows',
       rows: [
         { text: 'Session', tone: 'dim', value: '≈ 0.03 €', valueTone: 'default' },
-        { text: '', tone: 'dim', value: '1 % of quota ≈ 2.68 € API (over 70 %)' },
       ],
     }],
   })
@@ -60,8 +59,8 @@ test('zone usage: session then quota ratio (in the currency); zone cost: phases 
   expect(cost?.inline).toEqual({ zone: 'line', blocks: [{ type: 'text', text: '≈ 0.81 €', tone: 'dim' }] })
 })
 
-test('API prices: no quota ratio row; options read costAs, a wrong value keeps the default', () => {
-  const [session] = sectionsOf(withText(RAW, as('api')), as('api'))
+test('API prices in the session row; options read costAs, a wrong value keeps the default', () => {
+  const [session] = sectionsOf(withText(RAW, as('api')))
   expect(session?.blocks).toEqual([{ type: 'rows', rows: [{ text: 'Session', tone: 'dim', value: '≈ 1.40 € API', valueTone: 'default' }] }])
   expect(fromOptions({ costAs: 'quota', currency: '€' })).toEqual({
     display: { costAs: 'quota' },

@@ -724,6 +724,14 @@ class TestUsagePane(Base):
         self.assertEqual(data["ratio"], {"usdPerPct": 2.0, "pct": 30})
         self.assertEqual(data["session"]["api"], round(58 * eur, 2))
 
+    def test_task_without_phase_label(self):
+        self.register()
+        store.insert_calls(self.conn, [{"ts": "2026-12-01T10:00:00Z", "session": "s1", "model": MODEL,
+                                        "usage": [0, 0, 0, 0, 1_000_000]}])
+        self.seed_labels([("s1", "", "task", KEY)], "test")  # a task, no phase label (older sessions)
+        phases = collect_usage.pane("s1", self.transcript)["task"]["phases"]
+        self.assertEqual([(p["key"], p["label"], p.get("extra")) for p in phases], [("_none", "No active phase", True)])
+
     def test_command(self):
         out = subprocess.run([sys.executable, os.path.join(store.HERE, "collect_usage.py"),
                               "pane", "--transcript", self.transcript, "--json"], capture_output=True, text=True,

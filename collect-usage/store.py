@@ -423,14 +423,15 @@ def sessions_of(conn, task):
 
 def totals(conn, task):
     """Return ({phase: {model: counters}}, same for the passes after the first one, same for the calls of the subagents)
-    of a task (phase _unknown: calls to split between phases, see dispatch.py; orchestrator = usage - agents, hidden
-    calls included)."""
+    of a task (phase _unknown: calls to split between phases, see dispatch.py; no phase label: _none; orchestrator =
+    usage - agents, hidden calls included)."""
     usage, rework, agents = {}, {}, {}
     rows = conn.execute(
         f"SELECT phase, model, pass > 1, agent NOT IN ('', '_hidden'), {', '.join(f'SUM({c})' for c in COUNTERS)} "
         "FROM attributed WHERE session IN (SELECT session FROM ctx.labels_v1 WHERE key = 'task' AND value = ?) "
         "AND task = ? GROUP BY phase, model, pass > 1, agent NOT IN ('', '_hidden') ORDER BY MIN(id)", (task, task))
     for phase, model, again, sub, *values in rows:
+        phase = phase or "_none"  # call of the task with no phase label: out of any phase, as _none
         for target in [usage] + ([rework] if again else []) + ([agents] if sub else []):
             current = target.setdefault(phase, {}).setdefault(model, [0] * 5)
             target[phase][model] = [a + b for a, b in zip(current, values)]
