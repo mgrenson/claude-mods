@@ -24,15 +24,19 @@ Example: you start `claude -n "[4321] acme : dev - fix filter"`. The Odoo resolv
 
 ## Which plugins for what
 
-| I want... | install | what it adds to the pane |
-|---|---|---|
-| a pane beside the chat with the session title, folder, branch, model | side-panel | the base section |
-| to know what each session works on, and fix it by hand when needed | session-labels | labels under the title |
-| the cost of my sessions and of my tasks, the % of the weekly quota | collect-usage (brings session-labels, task-status) | session / task cost, cost per phase |
-| to follow the phases of a task, what I wait for, the next action | task-status (brings session-labels) | title, phases with progress, pills, next action |
-| the state of the GitHub PR of the session | gh-pr (needs `gh`) | PR link and state pill; with task-status, sets the review phases |
-| not to lose the bases (uninstall, new machine) | plugin-backup | - |
-| Odoo PS client tasks: client, version, branch, odoo.com links, PS phases | session-labels-odoo, task-status-odoo-ps | Odoo section, PS phases |
+| I want... | plugin | in the pane | needs | commands |
+|---|---|---|---|---|
+| a pane beside the chat with the session title, folder, branch, model | [side-panel](side-panel/README.md) | the base section, and the sections of the others | - | `/panel` |
+| to know what each session works on, even without a task file, and fix it by hand | [session-labels](session-labels/README.md) | labels under the title | - | CLI `session-labels` |
+| to follow the phases of a task, what I wait for, the next action | [task-status](task-status/README.md) | task title, phases with progress, pills, next action | session-labels | CLI `task-status`, skill, `/task` |
+| the cost of my sessions and tasks (€ API, % of the weekly quota, € of subscription), reports | [collect-usage](collect-usage/README.md) | cost of the session / task, per phase, main conversation / agents | session-labels, task-status | CLI `collect-usage` |
+| not to lose the bases above (uninstall, new machine) | [plugin-backup](plugin-backup/README.md) | - | - | CLI `plugin-backup` |
+| the state of the GitHub PR of the session | [gh-pr](gh-pr/README.md) | PR link and state pill; with task-status, the review phases follow it | the `gh` program | - |
+| Odoo PS sessions recognized by their name or folder: client, task, version, branch, odoo.com link | [session-labels-odoo](session-labels-odoo/README.md) | Odoo line and link | session-labels | - |
+| the phases of an Odoo PS client task | [task-status-odoo-ps](task-status-odoo-ps/README.md) | PS phases | task-status | - |
+| the link to the local Odoo instance (the author's own setup) | [session-labels-odoo-mgr](session-labels-odoo-mgr/README.md) | local URL | session-labels-odoo | - |
+
+"needs" = `dependencies` of `plugin.json`, installed with the plugin. Everything else is optional: a missing peer means less shown, never an error. side-panel, session-labels, plugin-backup and gh-pr work alone (gh-pr is shown only with side-panel).
 
 A good start is the generic set (level 1 of the Quick start below); add the Odoo plugins when you work on Odoo PS tasks.
 
@@ -57,24 +61,6 @@ Screenshots coming. Until then, the zones of the pane are drawn in the [side-pan
 - `git`; `gh` logged in for gh-pr only
 - Linux and macOS are supported; Linux is the tested platform, macOS is not tested yet (POSIX shell, BSD `grep`, Python 3.9 of the Xcode tools). Windows is not supported. Known gap on macOS: session-labels reads `/proc` to find the launch name of a session (`claude -n`), so on macOS a session named at launch has no title until its first `/rename`. The plugin-backup timer: systemd (Linux) or launchd (macOS)
 - contributors only: `claude plugin validate .`, `claude plugin test .`, `tsc -p .` (no `tsc` on the PATH: `npx -p typescript tsc -p .`)
-
-## Plugins
-
-"needs" = `dependencies` of `plugin.json`, installed with the plugin. Others are optional: every plugin works alone, a missing peer means less shown, never an error.
-
-| plugin | role | needs | data |
-|---|---|---|---|
-| [side-panel](side-panel/README.md) | the pane: lays out the sections other plugins push, shows the session title, folder, branch, model, labels; `/panel` | - | - |
-| [session-labels](session-labels/README.md) | what each session works on: labels per time range (set by resolvers or by hand); CLI `session-labels` | - | `session-labels.db` |
-| [task-status](task-status/README.md) | state of the tasks (phases, waiting, next, profile fields) keyed by a stable task id; CLI `task-status`, skill, `/task` | session-labels | `task-status.db` |
-| [collect-usage](collect-usage/README.md) | tokens of every session, cost of the session and of its task (€ API, % of the weekly quota, € of subscription), reports; CLI `collect-usage` | session-labels, task-status | `collect-usage.db` |
-| [plugin-backup](plugin-backup/README.md) | backs up the bases of the plugins above, daily; CLI `plugin-backup` | - | `plugin-backup.db` |
-| [gh-pr](gh-pr/README.md) | state of the GitHub PR of the session (`gh pr view`); needs the `gh` program, not a plugin | - | - |
-| [task-status-odoo-ps](task-status-odoo-ps/README.md) | profile `odoo-ps` of task-status (phases of an Odoo PS client task) | task-status | - |
-| [session-labels-odoo](session-labels-odoo/README.md) | Odoo sessions: resolver (client, task, activity, subject, file), client / version / branch / odoo.com link | session-labels | - |
-| [session-labels-odoo-mgr](session-labels-odoo-mgr/README.md) | link to the local Odoo instance of the session; the author's own conventions (see Quick start) | session-labels-odoo | - |
-
-Working alone: side-panel (no dependency, pulls nothing; alone it shows the folder, git branch and model), session-labels, plugin-backup, gh-pr (state in `$.state`, shown only with side-panel).
 
 ## Quick start
 
@@ -119,6 +105,7 @@ Each plugin has its own `README.md` (usage, options, CLI) and, for the larger on
 ## Data and settings
 
 - each plugin's data dir: `${CLAUDE_CONFIG_DIR:-~/.claude}/plugins/data/<plugin>-odoo-ps-mods/` (`plugin_data.py`); bases live there, settings files in its `config/` sub-folder
+- bases: `session-labels.db`, `task-status.db`, `collect-usage.db`, `plugin-backup.db`; the other plugins keep no data
 - overrides: `SESSION_LABELS_DIR`, `TASK_STATUS_DIR`, `COLLECT_USAGE_DIR`, `PLUGIN_BACKUP_DB` (bases); `SESSION_LABELS_CONFIG`, `TASK_STATUS_CONFIG`, `COLLECT_USAGE_CONFIG`, `SESSION_LABELS_ODOO_CONFIG` (settings)
 - the old `~/.local/state/<plugin>` and `~/.config/<plugin>` are moved there on first access
 - `claude plugin uninstall` deletes the data dir unless `--keep-data`: use plugin-backup
