@@ -4,7 +4,7 @@ Claude Code plugin: saves the state of the other plugins. Each plugin that wants
 
 ## Install
 
-- `claude plugin install plugin-backup@shared-mods` (marketplace `shared-mods`, added from a clone of the repository: see the [top README, Quick start](../README.md#quick-start))
+- `claude plugin install plugin-backup@odoo-ps-mods` (marketplace `odoo-ps-mods`, added from a clone of the repository: see the [top README, Quick start](../README.md#quick-start))
 - CLI outside Claude: run `plugin-backup link [--dir D] [--force]` once from Claude's Bash tool (the plugin `bin/` is on its PATH there, not in a terminal). It writes a shim `D/plugin-backup` (D: `$PLUGIN_BACKUP_LINK_DIR`, else `~/.local/bin`, to be in your `PATH`) that finds the installed plugin at each call; it replaces a symlink or an earlier shim, any other file only with `--force`. Details: [top README](../README.md#finding-another-plugins-cli)
 - check (from the plugin folder): `python3 -m unittest discover -s tests`, `claude plugin validate .`, `claude plugin test .`, `tsc -p .`
 
@@ -14,7 +14,7 @@ The base `plugin-backup.db` (registered plugins, last run) and `timer.log` (macO
 
 ## Options (`userConfig`)
 
-Set with `/plugin configure`, `/config` or `claude plugin configure plugin-backup@shared-mods` (see [top README, Options](../README.md#options)); the CLI reads `$CLAUDE_PLUGIN_OPTION_<KEY>`, else the user settings, else the default.
+Set with `/plugin configure`, `/config` or `claude plugin configure plugin-backup@odoo-ps-mods` (see [top README, Options](../README.md#options)); the CLI reads `$CLAUDE_PLUGIN_OPTION_<KEY>`, else the user settings, else the default.
 
 | option | default | meaning |
 |---|---|---|

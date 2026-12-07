@@ -1,6 +1,6 @@
-# shared-mods
+# odoo-ps-mods
 
-Claude Code plugins that track what each session works on, the state of its task and what it costs, shown in a pane beside the chat, plus a backup of their data. Marketplace folder `shared-mods` (`.claude-plugin/marketplace.json`), installed from a clone of this repository, read in place.
+Claude Code plugins that track what each session works on, the state of its task and what it costs, shown in a pane beside the chat, plus a backup of their data. Marketplace folder `odoo-ps-mods` (`.claude-plugin/marketplace.json`), installed from a clone of this repository, read in place.
 
 ## Prerequisites
 
@@ -34,7 +34,7 @@ Working alone: side-panel (no dependency, pulls nothing; alone it shows the fold
 claude plugin marketplace add <path of the clone of this repository>
 ```
 
-Then install the plugins of your level (`claude plugin install <plugin>@shared-mods`; dependencies come along):
+Then install the plugins of your level (`claude plugin install <plugin>@odoo-ps-mods`; dependencies come along):
 
 1. generic: `side-panel`, `session-labels`, `task-status`, `collect-usage`, `plugin-backup`, `gh-pr`
 2. Odoo: level 1 + `session-labels-odoo` (copy its `odoo.conf.example` to its config dir, see Data), `task-status-odoo-ps`
@@ -70,7 +70,7 @@ Each plugin has its own `README.md` (usage, options, CLI) and, for the larger on
 
 ## Data and settings
 
-- each plugin's data dir: `${CLAUDE_CONFIG_DIR:-~/.claude}/plugins/data/<plugin>-shared-mods/` (`plugin_data.py`); bases live there, settings files in its `config/` sub-folder
+- each plugin's data dir: `${CLAUDE_CONFIG_DIR:-~/.claude}/plugins/data/<plugin>-odoo-ps-mods/` (`plugin_data.py`); bases live there, settings files in its `config/` sub-folder
 - overrides: `SESSION_LABELS_DIR`, `TASK_STATUS_DIR`, `COLLECT_USAGE_DIR`, `PLUGIN_BACKUP_DB` (bases); `SESSION_LABELS_CONFIG`, `TASK_STATUS_CONFIG`, `COLLECT_USAGE_CONFIG`, `SESSION_LABELS_ODOO_CONFIG` (settings)
 - the old `~/.local/state/<plugin>` and `~/.config/<plugin>` are moved there on first access
 - `claude plugin uninstall` deletes the data dir unless `--keep-data`: use plugin-backup
@@ -79,7 +79,7 @@ Each plugin has its own `README.md` (usage, options, CLI) and, for the larger on
 
 ## Options
 
-Plugin options (`userConfig`): asked when installing from `/plugin`, changed by `/plugin configure <plugin>@shared-mods` or one line per option in `/config` (titles prefixed by plugin), applied when Claude Code restarts. In a session, the plugins get them as `CLAUDE_PLUGIN_OPTION_<KEY>`. The CLIs out of a session read only the user scope, `pluginConfigs` of `<config dir>/settings.json` (`options.py`); options set in a project or local scope are not seen by them.
+Plugin options (`userConfig`): asked when installing from `/plugin`, changed by `/plugin configure <plugin>@odoo-ps-mods` or one line per option in `/config` (titles prefixed by plugin), applied when Claude Code restarts. In a session, the plugins get them as `CLAUDE_PLUGIN_OPTION_<KEY>`. The CLIs out of a session read only the user scope, `pluginConfigs` of `<config dir>/settings.json` (`options.py`); options set in a project or local scope are not seen by them.
 
 | plugin | prefix | options |
 |---|---|---|

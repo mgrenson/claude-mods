@@ -4,7 +4,7 @@ State of the tasks (phases, waiting, next, fields of a profile) in a SQLite base
 a YAML header in each task file. Works with or without a task file.
 
 ```bash
-claude plugin install task-status@shared-mods    # installs session-labels with it
+claude plugin install task-status@odoo-ps-mods    # installs session-labels with it
 ```
 
 Shared facts (data dir, options, backup, `link`, rules between plugins, glossary): [top README](../README.md).

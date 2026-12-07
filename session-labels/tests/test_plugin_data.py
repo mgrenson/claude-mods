@@ -50,8 +50,8 @@ class PluginData(unittest.TestCase):
 
     def test_plugin_id(self):
         self.assertIsNone(pd.plugin_id("task-status"))  # no file
-        self.install("task-status-odoo-ps@shared-mods", "task-status@shared-mods")
-        self.assertEqual(pd.plugin_id("task-status"), "task-status@shared-mods")
+        self.install("task-status-odoo-ps@odoo-ps-mods", "task-status@odoo-ps-mods")
+        self.assertEqual(pd.plugin_id("task-status"), "task-status@odoo-ps-mods")
         self.assertIsNone(pd.plugin_id("task"))
         self.install("x@zz", "x@aa")
         self.assertEqual(pd.plugin_id("x"), "x@aa")
@@ -62,14 +62,14 @@ class PluginData(unittest.TestCase):
         self.assertIsNone(pd.plugin_id("x"))
 
     def test_sanitize(self):
-        self.install("task-status@shared mods.v2")
-        self.assertEqual(pd.data_dir("task-status"), self.data("task-status-shared-mods-v2"))
+        self.install("task-status@odoo-ps mods.v2")
+        self.assertEqual(pd.data_dir("task-status"), self.data("task-status-odoo-ps-mods-v2"))
 
     def test_order(self):
         os.environ["CLAUDE_PLUGIN_DATA"] = "/inline/data"
         self.assertEqual(pd.data_dir("a", self.legacy), "/inline/data")  # not installed
-        self.install("a@shared-mods")
-        self.assertEqual(pd.data_dir("a", self.legacy), self.data("a-shared-mods"))  # installed id wins
+        self.install("a@odoo-ps-mods")
+        self.assertEqual(pd.data_dir("a", self.legacy), self.data("a-odoo-ps-mods"))  # installed id wins
         del os.environ["CLAUDE_PLUGIN_DATA"]
         self.install()
         self.assertEqual(pd.data_dir("a", self.legacy), self.legacy)
@@ -107,10 +107,10 @@ class PluginData(unittest.TestCase):
         self.assertEqual(os.listdir(target), ["a"])
 
     def test_ensure(self):
-        self.install("a@shared-mods")
+        self.install("a@odoo-ps-mods")
         self.fill(self.legacy, a="1")
         target = pd.ensure("a", self.legacy)
-        self.assertEqual(target, self.data("a-shared-mods"))
+        self.assertEqual(target, self.data("a-odoo-ps-mods"))
         self.assertEqual(os.listdir(target), ["a"])
         self.assertFalse(os.path.exists(self.legacy))
         self.assertEqual(pd.ensure("a", self.legacy), target)
@@ -141,13 +141,13 @@ class PluginData(unittest.TestCase):
 
     def test_cli_db_in_plugin_data(self):
         import subprocess
-        self.install("session-labels@shared-mods")
+        self.install("session-labels@odoo-ps-mods")
         env = dict(os.environ, XDG_STATE_HOME=os.path.join(self.tmp.name, "state"))
         env.pop("SESSION_LABELS_DIR", None)
         run = subprocess.run([sys.executable, os.path.join(HERE, "session_labels.py"), "db"], env=env,
                              capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertEqual(run.stdout.strip(), os.path.join(self.data("session-labels-shared-mods"), "session-labels.db"))
+        self.assertEqual(run.stdout.strip(), os.path.join(self.data("session-labels-odoo-ps-mods"), "session-labels.db"))
 
     def run_config_dir(self, **extra):
         import subprocess
@@ -163,25 +163,25 @@ class PluginData(unittest.TestCase):
         self.assertEqual((run.returncode, run.stdout.strip()), (0, folder))
 
     def test_cli_config_dir_installed(self):
-        self.install("session-labels@shared-mods")
+        self.install("session-labels@odoo-ps-mods")
         run = self.run_config_dir()
         self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertEqual(run.stdout.strip(), os.path.join(self.data("session-labels-shared-mods"), "config"))
+        self.assertEqual(run.stdout.strip(), os.path.join(self.data("session-labels-odoo-ps-mods"), "config"))
 
     def test_cli_config_dir_unusable(self):
-        self.install("session-labels@shared-mods")
+        self.install("session-labels@odoo-ps-mods")
         os.makedirs(os.path.join(self.config, "plugins", "data"))
-        open(self.data("session-labels-shared-mods"), "w").close()  # the data dir is a file
+        open(self.data("session-labels-odoo-ps-mods"), "w").close()  # the data dir is a file
         run = self.run_config_dir()
         self.assertEqual(run.returncode, 1)
         self.assertEqual(run.stdout, "")
         self.assertIn("cannot use the config dir", run.stderr)
 
     def test_settings_dir_installed(self):
-        self.install("session-labels@shared-mods")
+        self.install("session-labels@odoo-ps-mods")
         legacy = os.path.join(self.tmp.name, "cfg")
         got = pd.settings_dir("session-labels", legacy)
-        self.assertEqual(got, os.path.join(self.data("session-labels-shared-mods"), "config"))
+        self.assertEqual(got, os.path.join(self.data("session-labels-odoo-ps-mods"), "config"))
         self.assertTrue(os.path.isdir(got))
         self.assertFalse(os.path.exists(legacy))
 
@@ -197,7 +197,7 @@ class PluginData(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.config, "plugins", "data")))
 
     def test_settings_dir_migrates(self):
-        self.install("session-labels@shared-mods")
+        self.install("session-labels@odoo-ps-mods")
         self.fill(self.legacy, **{"a.conf": "A"})
         self.fill(os.path.join(self.legacy, "sub"), **{"b.conf": "B"})
         got = pd.settings_dir("session-labels", self.legacy)

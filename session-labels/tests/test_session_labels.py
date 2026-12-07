@@ -368,8 +368,8 @@ class TestLink(Base):
                 json.dump(entries, f)
 
         write_list([
-            {"id": "session-labels@shared-mods", "enabled": False, "readFromFolder": "/nowhere"},
-            {"id": "session-labels@shared-mods", "enabled": True, "readFromFolder": HERE},
+            {"id": "session-labels@odoo-ps-mods", "enabled": False, "readFromFolder": "/nowhere"},
+            {"id": "session-labels@odoo-ps-mods", "enabled": True, "readFromFolder": HERE},
             {"id": "builtin", "enabled": True},
         ])
         fake = os.path.join(tmpbin, "claude")

@@ -4,13 +4,13 @@ Claude Code plugin (Python + TypeScript module) for the author's own Odoo setup:
 
 ## Install
 
-- `claude plugin install session-labels-odoo-mgr@shared-mods` (marketplace `shared-mods`: [Quick start](../README.md#quick-start)); needs session-labels-odoo
+- `claude plugin install session-labels-odoo-mgr@odoo-ps-mods` (marketplace `odoo-ps-mods`: [Quick start](../README.md#quick-start)); needs session-labels-odoo
 - needs the folder of the option `odooTools`: it must hold the Odoo helper scripts that `local_url.py` imports, see below
 - check: [Checks](../README.md#checks)
 
 ## Options
 
-`odooTools` (type `directory`, prefix `Odoo:` in `/config`, default as set in `.claude-plugin/plugin.json`): a folder holding the Odoo helper scripts `local_url.py` imports. It adds that folder to `sys.path` and imports the module `statusline_odoo`, calling `statusline_odoo.local_url(cwd, name)`, which must return the URL of the local instance, or an empty value for none (the module name and call come from `local_url.py`; what that script does with the task DB and run configurations is not part of this plugin). Set when installing from `/plugin`, then changed by `/plugin configure session-labels-odoo-mgr@shared-mods`, one line per option in `/config`, or `claude plugin configure session-labels-odoo-mgr@shared-mods --values-stdin` (JSON on stdin, e.g. `{"odooTools": "~/my-odoo-tools"}`); applied when Claude Code restarts. Options in general, and how the CLI out of a session reads them (user scope only): [Options](../README.md#options).
+`odooTools` (type `directory`, prefix `Odoo:` in `/config`, default as set in `.claude-plugin/plugin.json`): a folder holding the Odoo helper scripts `local_url.py` imports. It adds that folder to `sys.path` and imports the module `statusline_odoo`, calling `statusline_odoo.local_url(cwd, name)`, which must return the URL of the local instance, or an empty value for none (the module name and call come from `local_url.py`; what that script does with the task DB and run configurations is not part of this plugin). Set when installing from `/plugin`, then changed by `/plugin configure session-labels-odoo-mgr@odoo-ps-mods`, one line per option in `/config`, or `claude plugin configure session-labels-odoo-mgr@odoo-ps-mods --values-stdin` (JSON on stdin, e.g. `{"odooTools": "~/my-odoo-tools"}`); applied when Claude Code restarts. Options in general, and how the CLI out of a session reads them (user scope only): [Options](../README.md#options).
 
 Without that folder (default missing, or no `statusline_odoo` in it) the plugin does not stay silent: the import fails, `local_url.py` prints `{"error": ...}` and the pane shows that error text (error tone) in the `links` zone, order 1 (`hooks/register.ts`, `sectionsOf`).
 

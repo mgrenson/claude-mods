@@ -2,7 +2,7 @@
 
 Profile `odoo-ps` of [task-status](../task-status/README.md): the phases of an Odoo PS client task.
 
-- install: `claude plugin install task-status-odoo-ps@shared-mods` (installs task-status too)
+- install: `claude plugin install task-status-odoo-ps@odoo-ps-mods` (installs task-status too)
 - check: `claude plugin validate .`, `npx -p typescript tsc -p .` (no `tsc` on the PATH: see Prerequisites in the [top README](../README.md#prerequisites))
 
 ## What it does

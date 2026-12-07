@@ -4,7 +4,7 @@ Claude Code plugin (Python + TypeScript module): what an Odoo session works on -
 
 ## Install
 
-- `claude plugin install session-labels-odoo@shared-mods` (marketplace `shared-mods`: [Quick start](../README.md#quick-start)); needs session-labels
+- `claude plugin install session-labels-odoo@odoo-ps-mods` (marketplace `odoo-ps-mods`: [Quick start](../README.md#quick-start)); needs session-labels
 - conf: copy `odoo.conf.example` to `<data>/config/odoo.conf` (`<data>` = the plugin data dir, or `$SESSION_LABELS_ODOO_CONFIG` for the folder itself: [Data and settings](../README.md#data-and-settings)) and adapt it; no conf (or no `task` line): inactive, no error. The plugin has no CLI shim and no `link`: `python3 <plugin dir>/odoo_labels.py config-dir` prints the dir (exit 1 and a warning when it cannot be used). The former `~/.config/session-labels-odoo` is moved there on first use
 - every key of the conf is explained in `odoo.conf.example` and in the docstring of `odoo_labels.py`; lines are `<key> <value>`, `#` comment lines, unknown keys ignored
 - resolver: registered automatically in session-labels (source `session-labels-odoo`, priority 20, before `session-name`); a line naming `odoo_labels.py` in `resolvers.conf` replaces the registered one and is run from that line

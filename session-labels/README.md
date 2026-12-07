@@ -4,7 +4,7 @@ Claude Code plugin: what each session works on, as **labels per time range** (`p
 
 ## Install
 
-- `claude plugin install session-labels@shared-mods` (marketplace `shared-mods`, added from a clone of this repository: [Quick start](../README.md#quick-start))
+- `claude plugin install session-labels@odoo-ps-mods` (marketplace `odoo-ps-mods`, added from a clone of this repository: [Quick start](../README.md#quick-start))
 - CLI in a terminal: run `session-labels link` once, from Claude's Bash tool (the plugin `bin/` is on its PATH there, not in a terminal); it writes a shim `~/.local/bin/session-labels` that finds the installed plugin at each call (see "CLI" below)
 - check (from the plugin folder): [Checks](../README.md#checks)
 
