@@ -1,0 +1,4 @@
+{
+  "description": "Pane side-panel, opened in every session; $.panel.section / $.panel.remove for the sections of other plugins",
+  "modules": ["./register.tsx"]
+}

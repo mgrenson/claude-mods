@@ -1,0 +1,68 @@
+{
+  "name": "side-panel",
+  "version": "0.5.2",
+  "description": "Pane beside the chat in every session: session title, folder, branch, model and labels, plus the sections other plugins push with $.panel",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "showFolder": {
+      "type": "boolean",
+      "title": "Panel: Folder",
+      "description": "Show the folder of the session (under its title)?",
+      "default": true
+    },
+    "showBranch": {
+      "type": "boolean",
+      "title": "Panel: Git branch",
+      "description": "Show the git branch of the folder of the session?",
+      "default": true
+    },
+    "showModel": {
+      "type": "boolean",
+      "title": "Panel: Model",
+      "description": "Show the model of the session?",
+      "default": true
+    },
+    "showLabelProject": {
+      "type": "boolean",
+      "title": "Panel: Label project",
+      "default": true,
+      "description": "Show the label project of the session (from session-labels and the plugins that extend it)?"
+    },
+    "showLabelTask": {
+      "type": "boolean",
+      "title": "Panel: Label task",
+      "default": true,
+      "description": "Show the label task of the session (from session-labels and the plugins that extend it)?"
+    },
+    "showLabelFile": {
+      "type": "boolean",
+      "title": "Panel: Label file",
+      "default": true,
+      "description": "Show the label file of the session (from session-labels and the plugins that extend it)?"
+    },
+    "showLabelActivity": {
+      "type": "boolean",
+      "title": "Panel: Label activity",
+      "default": true,
+      "description": "Show the label activity of the session (from session-labels and the plugins that extend it)?"
+    },
+    "showLabelSubject": {
+      "type": "boolean",
+      "title": "Panel: Label subject",
+      "default": false,
+      "description": "Show the label subject of the session (from session-labels and the plugins that extend it)?"
+    },
+    "showLabelPhase": {
+      "type": "boolean",
+      "title": "Panel: Label phase",
+      "default": false,
+      "description": "Show the label phase of the session (from session-labels and the plugins that extend it)?"
+    },
+    "showLabelPass": {
+      "type": "boolean",
+      "title": "Panel: Label pass",
+      "default": false,
+      "description": "Show the label pass of the session (from session-labels and the plugins that extend it)?"
+    }
+  }
+}

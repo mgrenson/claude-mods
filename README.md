@@ -1,0 +1,189 @@
+# shared-mods
+
+Claude Code plugins that track what each session works on, the state of its task and what it costs, shown in a pane beside the chat, plus a backup of their data. Marketplace folder `shared-mods` (`.claude-plugin/marketplace.json`), installed from a clone of this repository, read in place.
+
+## Prerequisites
+
+- Claude Code with mods (plugins with a TypeScript module: `$.state`, `$.panel`, `claude plugin test`); the minimal version is not stated anywhere in the plugins (not verified)
+- Python 3.9+, standard library only (`str.removeprefix` is the newest feature used; SQLite 3.24+ for `ON CONFLICT ... DO UPDATE`). Not guaranteed on Windows
+- `git`; `gh` logged in for gh-pr only
+- Linux and macOS are supported; Linux is the tested platform, macOS is not tested yet (POSIX shell, BSD `grep`, Python 3.9 of the Xcode tools). Windows is not supported. Known gap on macOS: session-labels reads `/proc` to find the launch name of a session (`claude -n`), so on macOS a session named at launch has no title until its first `/rename`. The plugin-backup timer: systemd (Linux) or launchd (macOS)
+- contributors only: `claude plugin validate .`, `claude plugin test .`, `tsc -p .` (no `tsc` on the PATH: `npx -p typescript tsc -p .`)
+
+## Plugins
+
+"needs" = `dependencies` of `plugin.json`, installed with the plugin. Others are optional: every plugin works alone, a missing peer means less shown, never an error.
+
+| plugin | role | needs | data |
+|---|---|---|---|
+| [side-panel](side-panel/README.md) | the pane: lays out the sections other plugins push, shows the session title, folder, branch, model, labels; `/panel` | - | - |
+| [session-labels](session-labels/README.md) | what each session works on: labels per time range (set by resolvers or by hand); CLI `session-labels` | - | `session-labels.db` |
+| [task-status](task-status/README.md) | state of the tasks (phases, waiting, next, profile fields) keyed by a stable task id; CLI `task-status`, skill, `/task` | session-labels | `task-status.db` |
+| [collect-usage](collect-usage/README.md) | tokens of every session, cost of the session and of its task (€ API, % of the weekly quota, € of subscription), reports; CLI `collect-usage` | session-labels, task-status | `collect-usage.db` |
+| [plugin-backup](plugin-backup/README.md) | backs up the bases of the plugins above, daily; CLI `plugin-backup` | - | `plugin-backup.db` |
+| [gh-pr](gh-pr/README.md) | state of the GitHub PR of the session (`gh pr view`); needs the `gh` program, not a plugin | - | - |
+| [task-status-odoo-ps](task-status-odoo-ps/README.md) | profile `odoo-ps` of task-status (phases of an Odoo PS client task) | task-status | - |
+| [session-labels-odoo](session-labels-odoo/README.md) | Odoo sessions: resolver (client, task, activity, subject, file), client / version / branch / odoo.com link | session-labels | - |
+| [session-labels-odoo-mgr](session-labels-odoo-mgr/README.md) | link to the local Odoo instance of the session; the author's own conventions (see Quick start) | session-labels-odoo | - |
+
+Working alone: side-panel (no dependency, pulls nothing; alone it shows the folder, git branch and model), session-labels, plugin-backup, gh-pr (state in `$.state`, shown only with side-panel).
+
+## Quick start
+
+```bash
+claude plugin marketplace add <path of the clone of this repository>
+```
+
+Then install the plugins of your level (`claude plugin install <plugin>@shared-mods`; dependencies come along):
+
+1. generic: `side-panel`, `session-labels`, `task-status`, `collect-usage`, `plugin-backup`, `gh-pr`
+2. Odoo: level 1 + `session-labels-odoo` (copy its `odoo.conf.example` to its config dir, see Data), `task-status-odoo-ps`
+3. personal conventions: level 2 + `session-labels-odoo-mgr`. It needs the option `odooTools`: a folder of the author's Odoo helper scripts (the default path is the author's). Without it (default folder missing) the plugin does not stay silent: `local_url.py` fails and the pane shows its error text in the `links` zone. Do not install it without those tools
+
+Then:
+
+- restart Claude Code (`/clear` does not reload plugins); the pane is shown in every session, `/panel` reopens it after a manual close
+- terminal CLIs: once, from Claude's Bash tool (its `bin/` is on the PATH there), run `session-labels link`, `task-status link`, `collect-usage link`, `plugin-backup link`: shims in `~/.local/bin`, which must be on your `PATH` (`--dir D` to choose, `--force` to overwrite another file)
+- check: `session-labels now` (title and labels of the session), `task-status show` (task of the session, `{}` without one), `collect-usage --week` (totals), `plugin-backup list` (registered plugins, last run)
+
+Each plugin has its own `README.md` (usage, options, CLI) and, for the larger ones, a `STRUCTURE.md` (internals).
+
+## Glossary
+
+- **session**: one Claude Code conversation (a `/clear` starts a new one)
+- **label**: `key=value` on a session over a time range (keys: `project`, `task`, `file`, `activity`, `subject`, `phase`, `pass`...); only session-labels writes them
+- **resolver**: a command that answers the labels of a session (task-status, session-labels-odoo, the built-in `session-name`); lower priority number runs first
+- **phase / pass**: a step of a task (analysis, review...) / one more round of a phase after a KO or reopening
+- **profile**: the list of phases and fields of a kind of task (task-status; `odoo-ps` here)
+- **section**: a block of the pane pushed by a plugin into a zone (`$.panel.section`)
+- **`$.state`**: values a plugin publishes in a session for the others (`{plugin, key}`)
+
+## Vocabulary consumed
+
+| consumer | label keys read | how |
+|---|---|---|
+| side-panel | any; `project`, `task`, `file`, `activity` shown by default, `subject`, `phase`, `pass` hidden | options `showLabel<Key>`; `task` / `file` never shown while a `head` section exists |
+| collect-usage | `project`, `task`, `file`, `phase`, `pass` | reports `--by project,task,file,phase,model,agent,day,week,month`, `--project` |
+| task-status | `task`, `file` | task of a session (also answers `task`, `file`, `project`, `phase`, `pass` as a resolver) |
+| session-labels-odoo | `project`, `task` | `{client, taskId, ...}` state (plus `flow` read from `{task-status, pane}`); answers `project`, `task`, `activity`, `subject`, `file` |
+| session-labels | `file`, origin `manual` | resolvers run again while `file` is missing; a manual label is never replaced by a resolver |
+
+## Data and settings
+
+- each plugin's data dir: `${CLAUDE_CONFIG_DIR:-~/.claude}/plugins/data/<plugin>-shared-mods/` (`plugin_data.py`); bases live there, settings files in its `config/` sub-folder
+- overrides: `SESSION_LABELS_DIR`, `TASK_STATUS_DIR`, `COLLECT_USAGE_DIR`, `PLUGIN_BACKUP_DB` (bases); `SESSION_LABELS_CONFIG`, `TASK_STATUS_CONFIG`, `COLLECT_USAGE_CONFIG`, `SESSION_LABELS_ODOO_CONFIG` (settings)
+- the old `~/.local/state/<plugin>` and `~/.config/<plugin>` are moved there on first access
+- `claude plugin uninstall` deletes the data dir unless `--keep-data`: use plugin-backup
+- print a settings dir: `session-labels config-dir`, `task-status config-dir`, `collect-usage config-dir`; session-labels-odoo has no shim: `python3 <plugin>/odoo_labels.py config-dir`
+- files you write (all optional except the Odoo one): `session-labels`: `resolvers.conf`, `names.conf`; `session-labels-odoo`: `odoo.conf` (no file: inactive); `task-status`: `keys.conf`, `profiles/`; `collect-usage`: `prices.yaml`
+
+## Options
+
+Plugin options (`userConfig`): asked when installing from `/plugin`, changed by `/plugin configure <plugin>@shared-mods` or one line per option in `/config` (titles prefixed by plugin), applied when Claude Code restarts. In a session, the plugins get them as `CLAUDE_PLUGIN_OPTION_<KEY>`. The CLIs out of a session read only the user scope, `pluginConfigs` of `<config dir>/settings.json` (`options.py`); options set in a project or local scope are not seen by them.
+
+| plugin | prefix | options |
+|---|---|---|
+| collect-usage | `Usage:` | `eurPerUsd`, `seatEurMonth`, `showWeeklyPct`, `showSeatCost`, `showApiCost` |
+| task-status | `Task:` | `barScale`, `showAgentSplit`, `showPills`, `showNext`, `showLinks`, `showDescription` |
+| plugin-backup | `Backup:` | `backupDir`, `afterCommand` |
+| side-panel | `Panel:` | `showFolder`, `showBranch`, `showModel`, `showLabel<Key>` |
+| session-labels-odoo-mgr | `Odoo:` | `odooTools` |
+
+## Backup
+
+plugin-backup exports the bases of the plugins that register with it (session-labels, task-status, collect-usage; each at session start, only when plugin-backup is installed) as TSV files, one sub-folder per plugin. The others (gh-pr, side-panel, the Odoo ones) hold no base.
+
+- folder: option `backupDir`, default `<plugin-backup data dir>/backups/<plugin>/` (deleted with the plugin by uninstall: set `backupDir` or `afterCommand`)
+- `afterCommand`: shell command run in the folder after a fully successful run (env `PLUGIN_BACKUP_DIR`), retried until it exits 0, e.g. `git add -A && git commit -m backup && git push`; keep the folder in a versioned folder
+- runs: `plugin-backup run --due` at the first session of each day; `plugin-backup timer install [--time HH:MM]` adds a systemd (Linux) or launchd (macOS) timer for days without session
+- restore (new machine, plugins installed): `plugin-backup restore DIR` (dry run: reports only), then `plugin-backup restore DIR --apply`; order follows `after` (session-labels first)
+
+## For contributors
+
+### Rule between plugins
+
+**A plugin writes only to its own data. The others read the state it publishes, and only the plugin that reads it decides what to do with it.**
+
+- publish: `$.state` `{<plugin>, <key>}` in a session, written only when it changed; a CLI (`--json`) out of a session; for bulk reads by SQL, a read-only view of its base, versioned (`<name>_v1`, never changed: a new shape is `_v2`) and documented as a contract in its README
+- read: `$.state.get` and a `state.set` hook to follow changes, or the CLI; by SQL only through a published view, base attached read-only (`file:<path>?mode=ro`), never its tables, never writing; never the code of another plugin
+- give something to another plugin: through its API (`$.panel`, `$.ghPr`, `$.taskStatus`), called softly (`try { ... } catch {}`) when it is not a declared dependency
+- every plugin works alone: a missing peer means less shown, never an error
+
+session-labels is the only writer of labels (it exports and imports them itself: `session-labels export` / `import`, `labels.tsv`; collect-usage `import` skips that file and needs `session-labels import` first): task-status gives its answers through a resolver and only asks session-labels to run again (`resolve --session`, `relabel`) or, when an old manual label contradicts it, to record the choice (`set --origin manual`).
+
+### Links
+
+```mermaid
+flowchart LR
+    SL["session-labels<br/>now"]
+    SLO["session-labels-odoo<br/>odoo"]
+    SLM["session-labels-odoo-mgr<br/>local"]
+    TS["task-status<br/>pane"]
+    TSO["task-status-odoo-ps"]
+    CU["collect-usage<br/>usage"]
+    GH["gh-pr<br/>pr, watches"]
+    SP["side-panel<br/>sections, base"]
+    PB["plugin-backup<br/>register"]
+
+    SLO -- "resolver (20)" --> SL
+    TS -- "resolver (10)" --> SL
+    SL -. "now" .-> SLO & TS & CU & SP
+    SLO -. "odoo" .-> SLM
+    TS -. "pane" .-> CU & SLO
+    CU -. "usage" .-> TS
+    GH -. "pr" .-> TS
+    TSO -- "$.taskStatus.profiles" --> TS
+    TS & SLO -- "$.ghPr.watch" --> GH
+    TS & CU & SLO & SLM & GH -- "$.panel.section" --> SP
+    SL & TS & CU -- "$.pluginBackup.register" --> PB
+    TS -. "resolve / relabel / set manual (CLI)" .-> SL
+```
+
+Dotted: `$.state` read (and followed by a `state.set` hook); plain: API call or resolver. Out of a session, the CLIs read each other the same way: collect-usage -> `task-status show --json`, `session-labels db`; task-status -> the CLI of session-labels (`resolve --session`, `relabel`, `set|unset --origin manual`, `observe --hook`, `db`); plugin-backup -> `export` / `import` of each registered plugin; session-labels runs the resolver `task-status resolve`.
+
+#### Finding another plugin's CLI
+
+No lookup in the `PATH` or next to the plugin (installed plugins are copies, and a shim would find itself). The consumer's Python takes, in order:
+- `SESSION_LABELS_CLI` / `TASK_STATUS_CLI` when set, even empty (empty = peer absent, no lookup): in a session, the module passes the path given by the peer's `cli()`
+- out of a session (timer, terminal, command hooks): the path kept in its meta `cli.<plugin>` while it exists and `<config dir>/plugins/installed_plugins.json` is not newer; else `claude plugin list --json` (first enabled entry, `readFromFolder` else `installPath`), kept in meta (a failure for 10 min)
+- `collect --hook` calls no other plugin: labels base of the path kept in meta, else an empty stand-in
+
+Terminal: `<cli> link [--dir D] [--force]` writes a shim `~/.local/bin/<cli>` that finds the installed plugin at each call (cache `$XDG_CACHE_HOME/<plugin>/cli`, same rule); it replaces a symlink or an earlier shim, any other file only with `--force`.
+
+#### Published views (SQL)
+
+| view | owner | shape | read by |
+|---|---|---|---|
+| `labels_v1` | session-labels | `(session, key, value, ts_from, ts_to, origin)`: one row per label change, `ts_to` `NULL` = still valid, value `''` = ended | collect-usage (`attributed`, `labels_at`, export), task-status (`session_labels`, `bind_start`) |
+| `sessions_v1` | session-labels | `(session, cwd, title, first_seen, last_seen)`: one row per session seen, `title` = last title (`''` before the first) | collect-usage (`report --unassigned`) |
+
+Contract and queries: [session-labels README, "Contract for readers"](session-labels/README.md#contract-for-readers). A reader that finds no view (no base, or a base made by an older owner) reads no labels: an empty stand-in, never an error.
+
+#### Published state (`$.state`)
+
+| key | producer | value | read by |
+|---|---|---|---|
+| `{session-labels, now}` | session-labels | `{title, labels}` valid now | side-panel, task-status, collect-usage, session-labels-odoo |
+| `{task-status, pane}` | task-status | task of the session: title, phases, badges, next, PR, flow | session-labels-odoo; collect-usage (change trigger only, data through `task-status show --json`) |
+| `{collect-usage, usage}` | collect-usage | cost of the session, of its task, per phase (orchestrator / agents), texts | task-status |
+| `{session-labels-odoo, odoo}` | session-labels-odoo | `{client, taskId, version, flow, worktree, branch, links}` | session-labels-odoo-mgr |
+| `{session-labels-odoo-mgr, local}` | session-labels-odoo-mgr | `{url}` of the local instance | - |
+| `{gh-pr, pr}`, `{gh-pr, watches}` | gh-pr | PR followed, watch requests | task-status |
+| `{side-panel, sections}`, `{side-panel, base}` | side-panel | sections pushed, cwd / branch / model | side-panel |
+
+Contracts: `types/index.d.ts` of each producer; a consumer declares locally the part it reads.
+
+#### APIs
+
+| API | given by | used by | what |
+|---|---|---|---|
+| `$.panel.section({id, zone, order, blocks, inline})`, `$.panel.remove({id})` | side-panel | task-status, collect-usage, gh-pr, session-labels-odoo, session-labels-odoo-mgr | a section of the pane, in a zone: `session`, `head`, `links`, `status`, `cost`, `next`, `details` (docked), `top`, `line`, `bottom` (inline) |
+| `$.ghPr.watch({source, ref?, dir?})` | gh-pr | task-status (`ref` from the field `pr`), session-labels-odoo (`dir` = worktree) | which PR to follow |
+| `$.taskStatus.profiles({source, dir})` | task-status | task-status-odoo-ps | a folder of profiles |
+| `$.sessionLabels.resolvers({source, path, priority?})` | session-labels | task-status (priority 10), session-labels-odoo (`odoo_labels.py`, priority 20) | registers a resolver (`<command> resolve`, JSON in / out: labels of a session); lower priority first, `session-name` = 1000; CLI `session-labels resolvers`; protocol in the session-labels README |
+| `$.pluginBackup.register({name, cli, after?})` | plugin-backup | session-labels, task-status, collect-usage | registers the CLI (`export DIR` / `import DIR [--apply]`) to back up; `after` = restore order |
+| `$.sessionLabels.cli()`, `$.taskStatus.cli()` | session-labels, task-status | task-status, collect-usage | path of the CLI of the installed plugin (`<root>/bin/<cli>`), passed as `SESSION_LABELS_CLI` / `TASK_STATUS_CLI` to the consumer's Python |
+
+### Checks
+
+From each plugin folder: `claude plugin validate .`, `claude plugin test .` (TS module), `tsc -p .`, and `python3 -m unittest discover -s tests` for the plugins with Python.

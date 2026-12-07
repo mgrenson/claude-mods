@@ -1,0 +1,271 @@
+import { expect, test } from 'claude-code/testing'
+import type { TestBody } from 'claude-code/testing'
+
+import { baseSection, byZone, edit, fromOptions, sortSections, upsert } from '../hooks/register'
+import type { PanelSection } from '../types'
+
+const PANE = {
+  plugin: 'side-panel',
+  component: 'Pane',
+  requestId: 'side-panel',
+  props: {
+    title: 'Session',
+    isFocused: false,
+    bodyColumns: 60,
+    placement: 'dock',
+    scroll: { offset: 0, bodyRows: 40 },
+    view: {},
+  },
+} as const
+
+const CONTEXT = {
+  title: 'outils : composants usage',
+  labels: {
+    project: 'shared/composants',
+    task: 'shared/composants-usage',
+    subject: 'composants usage',
+    file: '/home/odoo/dev/shared/plan.md',
+    phase: 'implementation',
+    pass: '2',
+  },
+}
+
+declare function setTimeout(fn: () => void, ms: number): unknown
+
+// Background work (base read, pane opening): wait until it is done.
+async function settled() {
+  for (let i = 0; i < 20; i++) await new Promise<void>(resolve => setTimeout(resolve, 10))
+}
+
+// Nothing beneath: $.state is a map here, session-labels's value included.
+// `sections`: what $.panel stored (the test's $ has no noun a plugin adds: section() / remove() are tested on edit()).
+function engine(on: Parameters<TestBody>[1], context: unknown = CONTEXT, opened: string[] = [], sections?: PanelSection[], branch = 'main\n') {
+  const state = new Map<string, unknown>([['session-labels/now', context]])
+  if (sections) state.set('side-panel/sections', { shape: 'sections-2', value: sections })
+  on('state.get', (_$, e) => ({ value: { value: state.get(`${e.plugin}/${e.key}`), version: 1 } as never }))
+  on('state.set', (_$, e) => (state.set(`${e.plugin}/${e.key}`, e.value), { value: { isSet: true, version: 1 } as const }))
+  on('command.register', () => ({ value: { command: 'panel' } }))
+  on('ui.open', (_$, e) => (opened.push(e.id), { value: { isPlaced: true } }))
+  on('env.get', () => ({ value: '/home/odoo' }))
+  on('session.cwd', () => ({ value: '/home/odoo/dev/shared' }))
+  on('session.surfaces', () => ({ value: ['terminal'] as const }))
+  on('session.model', () => ({ value: 'claude-opus-5-5' }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('process.run', () => ({ value: { exitCode: branch ? 0 : 128, stdout: branch, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
+}
+
+// What task-status pushes: one contribution per zone.
+const HEAD: PanelSection = { id: 'task-head', zone: 'head', order: 0, blocks: [{ type: 'heading', text: '[6154011] Change recurring tasks' }] }
+const STATUS: PanelSection = {
+  id: 'task-status',
+  zone: 'status',
+  order: 0,
+  blocks: [
+    { type: 'pills', pills: [{ text: 'KO: Review', tone: 'error' }], right: '6/9' },
+    { type: 'progress', segments: [{ value: 6, tone: 'success' }, { value: 1, tone: 'active' }], total: 9 },
+    { type: 'legend', text: '22.84 $', keys: [{ text: 'orchestrator', tone: 'accent' }, { text: 'agents', tone: 'lavender' }] },
+    {
+      type: 'items',
+      leaders: true,
+      items: [
+        { icon: '✓', text: 'Analysis', tone: 'success', value: '1.20 €', bar: [{ value: 3, tone: 'accent' }, { value: 1, tone: 'lavender' }] },
+        { icon: '✗', text: 'Review', tone: 'error', isBold: true, notes: [{ text: '×2', tone: 'warning' }, { text: 'Your turn', tone: 'warning' }] },
+        { icon: '○', text: 'Tests', tone: 'inactive' },
+      ],
+    },
+    { type: 'rows', rows: [{ text: 'Total', isBold: true, value: '≈ 5.20 €' }] },
+  ],
+  inline: {
+    zone: 'top',
+    blocks: [
+      { type: 'items', leaders: true, items: [{ icon: '✗', text: 'Review', tone: 'error', value: '1 €' }] },
+      { type: 'legend', text: 'hidden inline', keys: [] },
+    ],
+  },
+}
+const PILLS: PanelSection = { id: 'task-pills', zone: 'status', order: 1, blocks: [], inline: { zone: 'line', blocks: [{ type: 'pills', pills: [{ text: 'KO', tone: 'error' }], right: '6/9' }] } }
+const NEXT: PanelSection = {
+  id: 'task-next',
+  zone: 'next',
+  order: 0,
+  blocks: [{ type: 'callout', title: 'Next action', text: 'Fix the review comments' }],
+  inline: { zone: 'bottom', blocks: [{ type: 'callout', title: 'Next', text: 'Fix the review comments' }] },
+}
+const COST: PanelSection = { id: 'usage', zone: 'cost', order: 0, blocks: [{ type: 'text', text: 'usage' }], inline: { zone: 'line', blocks: [{ type: 'text', text: '≈ 5.20 €' }] } }
+const TASK = [NEXT, STATUS, HEAD, PILLS]
+
+test('the pane opens in every session with the base section', async ($, on) => {
+  const opened: string[] = []
+  engine(on, CONTEXT, opened)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await settled()
+  expect(opened).toEqual(['side-panel'])
+
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    expect((await ui.find({ type: 'Text', text: /composants usage$/ }))?.text).toBe('outils : composants usage')
+    expect((await ui.find({ type: 'Text', text: /main/ }))?.text).toBe('~/dev/shared · main · claude-opus-5-5')
+    expect((await ui.find({ type: 'Text', text: /plan.md/ }))?.text).toBe('~/dev/shared/plan.md')
+    expect((await ui.find({ type: 'Text', text: /^task$/ }))?.text).toBe('task')
+    for (const hidden of [/^subject$/, /^phase$/, /^pass$/]) expect(await ui.find({ type: 'Text', text: hidden })).toBeUndefined()
+    await ui.unmount()
+  }
+})
+
+test('without session-labels nor git, the base section keeps what is known', async ($, on) => {
+  engine(on, undefined, [], undefined, '')
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await settled()
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /shared/ }))?.text).toBe('~/dev/shared · claude-opus-5-5')
+  await ui.unmount()
+})
+
+test('sections are added, replaced and removed', async () => {
+  let stored: unknown
+  const get = async () => ({ value: stored })
+  const set = async (value: unknown) => (stored = value)
+  await edit(get, set, list => upsert(list, HEAD))
+  await Promise.all([
+    edit(get, set, list => upsert(list, { id: 'usage', zone: 'cost', order: 0, blocks: [{ type: 'text', text: 'usage one' }] })),
+    edit(get, set, list => upsert(list, { id: 'odoo', zone: 'head', order: 5, blocks: [] })),
+  ])
+  await edit(get, set, list => upsert(list, { id: 'usage', zone: 'cost', order: 0, blocks: [{ type: 'text', text: 'usage two' }] }))
+  const ids = () => (stored as { value: PanelSection[] }).value.map(one => one.id)
+  expect(ids()).toEqual(['task-head', 'odoo', 'usage'])
+  expect(JSON.stringify(stored)).toContain('usage two')
+  await edit(get, set, list => list.filter(one => one.id !== 'odoo'))
+  expect(ids()).toEqual(['task-head', 'usage'])
+  stored = { shape: 'sections-1', value: [HEAD] } // an earlier version: declined
+  await edit(get, set, list => upsert(list, COST))
+  expect(ids()).toEqual(['usage'])
+})
+
+test('sections are sorted by zone, then by order; unknown zones last', async () => {
+  const odoo: PanelSection = { id: 'odoo', zone: 'head', order: 5, blocks: [] }
+  const extra: PanelSection = { id: 'extra', zone: 'somewhere', order: 0, blocks: [] }
+  const ids = sortSections([extra, ...TASK, COST, odoo]).map(one => one.id)
+  expect(ids).toEqual(['task-head', 'odoo', 'task-status', 'task-pills', 'usage', 'task-next', 'extra'])
+})
+
+test('docked, the zones are drawn in order with their blocks', async ($, on) => {
+  const extra: PanelSection = { id: 'extra', zone: 'somewhere', order: 0, title: 'Extra', blocks: [{ type: 'text', text: 'extra one' }] }
+  engine(on, CONTEXT, [], [extra, COST, ...TASK])
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    const texts = (await ui.findAll({ type: 'Text', text: /^(outils : composants usage|\[6154011\].*|usage|▸ Next action|Extra)$/ })).map(one => one.text)
+    expect(texts).toEqual(['outils : composants usage', '[6154011] Change recurring tasks', 'usage', '▸ Next action', 'Extra'])
+    expect((await ui.find({ type: 'Text', text: /KO: Review/ }))?.text).toBe(' KO: Review ')
+    expect((await ui.find({ type: 'Text', text: /^6\/9$/ }))?.text).toBe('6/9')
+    expect((await ui.find({ type: 'Text', text: /Review$/ }))?.text).toBe('✗ Review')
+    expect((await ui.find({ type: 'Text', text: /Your turn/ }))?.text).toBe('  Your turn')
+    expect((await ui.find({ type: 'Text', text: /5.20/ }))?.text).toBe('≈ 5.20 €')
+    // The task is in the zone head: its labels task / file are not repeated in the base section.
+    expect(await ui.find({ type: 'Text', text: /^task$/ })).toBeUndefined()
+    expect(await ui.find({ type: 'Text', text: /plan.md/ })).toBeUndefined()
+    expect((await ui.find({ type: 'Text', text: /^project$/ }))?.text).toBe('project')
+    expect((await ui.find({ type: 'Text', text: /^22.84/ }))?.text).toBe('22.84 $')
+    expect((await ui.find({ type: 'Text', text: /^agents$/ }))?.text).toBe('agents')
+    await ui.unmount()
+  }
+})
+
+test('leaders fill each row up to the value; bars share one column and one width', async ($, on) => {
+  engine(on, CONTEXT, [], [STATUS])
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  // 60 columns; widest text '✗ Review' (8) '  ×2' (4) '  Your turn' (11) = 23 -> column 25; bars 10 cells
+  // '✓ Analysis' (10) + 15 spaces, bar 10 + ' ', dots, ' 1.20 €' (7) -> 60 - 25 - 11 - 7 = 17; no bar -> 60 - 25 = 35
+  const dots = (await ui.findAll({ type: 'Text', text: /^·+$/ })).map(one => one.text.length)
+  expect(dots).toEqual([17, 35, 35])
+  const pads = (await ui.findAll({ type: 'Text', text: /^ {2,}$/ })).map(one => one.text.length)
+  expect(pads).toEqual([15, 2, 18])
+  const bars = (await ui.findAll({ type: 'Text', text: /^━+$/ })).map(one => one.text.length)
+  expect(bars.slice(2, 4)).toEqual([8, 2]) // 3 / 1 of 10 cells, after the progress bar (40, 7)
+  expect((await ui.find({ type: 'Text', text: /1.20/ }))?.text).toBe(' 1.20 €')
+  await ui.unmount()
+})
+
+// Two items with bars (4 / 1), docked: lengths of the bars and of the dots.
+function scaled(barScale?: 'amount'): PanelSection {
+  return {
+    id: 'task-status',
+    zone: 'status',
+    order: 0,
+    blocks: [{
+      type: 'items',
+      leaders: true,
+      barScale,
+      items: [
+        { text: 'Analysis', value: '4 €', bar: [{ value: 3, tone: 'accent' }, { value: 1, tone: 'lavender' }] },
+        { text: 'Tests', value: '1 €', bar: [{ value: 1, tone: 'accent' }] },
+      ],
+    }],
+  }
+}
+
+async function lengths($: Parameters<TestBody>[0]) {
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const bars = (await ui.findAll({ type: 'Text', text: /^━+$/ })).map(one => one.text.length)
+  const dots = (await ui.findAll({ type: 'Text', text: /^·+$/ })).map(one => one.text.length)
+  await ui.unmount()
+  return { bars, dots }
+}
+
+test('bars have one width by default', async ($, on) => {
+  engine(on, CONTEXT, [], [scaled()])
+  // 60 columns, column 10, values 4 cells: bars of 10 -> dots 60 - 10 - 11 - 4 = 35
+  expect(await lengths($)).toEqual({ bars: [8, 2, 10], dots: [35, 35] })
+})
+
+test('barScale amount: the bars follow their totals, the dots fill the rest', async ($, on) => {
+  engine(on, CONTEXT, [], [scaled('amount')])
+  // Tests: 1 of 4 -> 3 cells (rounded), 7 more dots
+  expect(await lengths($)).toEqual({ bars: [8, 2, 3], dots: [35, 42] })
+})
+
+test('inline, the blocks go to their inline zone; the base section shows nothing', async ($, on) => {
+  engine(on, CONTEXT, [], [COST, ...TASK])
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await settled()
+  const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, placement: 'inline' }, surface: 'terminal' })
+  const texts = (await ui.findAll({ type: 'Text', text: /./ })).map(one => one.text)
+  expect(texts).toEqual(['✗ Review', ' KO ', '6/9', '≈ 5.20 €', 'Next: Fix the review comments'])
+  await ui.unmount()
+})
+
+test('inline, a session without a task shows nothing', async ($, on) => {
+  engine(on, CONTEXT, [], [])
+  const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, placement: 'inline' }, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /./ })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('/panel opens the pane', async ($, on) => {
+  const opened: string[] = []
+  engine(on, CONTEXT, opened)
+  const answer = await $.command.run({ command: 'panel', args: '' } as never)
+  expect(JSON.stringify(answer)).toContain('Side panel opened')
+  expect(opened).toEqual(['side-panel'])
+})
+
+test('sections are grouped by zone, in order', () => {
+  const a: PanelSection = { id: 'a', zone: 'head', order: 0, blocks: [] }
+  const b: PanelSection = { id: 'b', zone: 'head', order: 1, blocks: [] }
+  const c: PanelSection = { id: 'c', zone: 'links', order: 0, blocks: [] }
+  expect(byZone([a, b, c]).map(group => group.map(one => one.id))).toEqual([['a', 'b'], ['c']])
+})
+
+test('options: folder, branch, model and labels shown or hidden', () => {
+  const info = { cwd: '/home/odoo/dev/shared', branch: 'main', model: 'opus' }
+  const rows = (section: PanelSection) => (section.blocks.find(one => one.type === 'rows') as { rows: { text: string }[] } | undefined)?.rows.map(row => row.text)
+  const meta = (section: PanelSection) => (section.blocks.find(one => one.type === 'meta') as { items: string[] } | undefined)?.items
+  const plain = baseSection(info, CONTEXT, '/home/odoo')
+  expect(meta(plain)).toEqual(['~/dev/shared', 'main', 'opus'])
+  expect(rows(plain)).toEqual(['file', 'project', 'task'])
+  const options = fromOptions({ showFolder: false, showModel: false, showLabelSubject: true, showLabelProject: false, showLabelOther: 'x' })
+  const set = baseSection(info, { ...CONTEXT, labels: { ...CONTEXT.labels, client: 'acme' } }, '/home/odoo', false, options)
+  expect(meta(set)).toEqual(['main'])
+  // A label without an option (client) is shown.
+  expect(rows(set)).toEqual(['client', 'file', 'subject', 'task'])
+  expect(meta(baseSection(info, {}, '/home/odoo', false, fromOptions({ showFolder: false, showBranch: false, showModel: false })))).toBeUndefined()
+})

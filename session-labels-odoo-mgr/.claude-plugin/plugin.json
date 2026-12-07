@@ -1,0 +1,17 @@
+{
+  "name": "session-labels-odoo-mgr",
+  "version": "0.2.2",
+  "description": "Odoo sessions, author's own setup: link to the local instance (URL given by the helper script statusline_odoo, from the folder of the option odooTools) beside the odoo.com link of session-labels-odoo",
+  "dependencies": [
+    "session-labels-odoo"
+  ],
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "odooTools": {
+      "type": "directory",
+      "title": "Odoo: Tools folder",
+      "default": "~/dev/odoo/shared/tools",
+      "description": "Folder of the Odoo helper scripts: must hold statusline_odoo.py, whose local_url(cwd, name) gives the local URL of a session; without it the pane shows an error"
+    }
+  }
+}

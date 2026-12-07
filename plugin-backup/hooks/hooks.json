@@ -1,0 +1,6 @@
+{
+  "description": "Backs up the registered plugins once a day at session start (module register.ts)",
+  "modules": [
+    "./register.ts"
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "name": "plugin-backup",
+  "version": "0.1.2",
+  "description": "Backs up the state of the other plugins: each registers its CLI (export / import of TSV files), plugin-backup runs them daily and restores them in order; CLI plugin-backup",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "backupDir": {
+      "type": "directory",
+      "title": "Backup: Folder",
+      "description": "Folder of the backups, one sub-folder per plugin (TSV files, to rebuild the plugins on another machine). Empty = the 'backups' folder of the plugin data dir (deleted when the plugin is uninstalled: copy the backups off the machine with the option 'Command after a backup').",
+      "default": ""
+    },
+    "afterCommand": {
+      "type": "string",
+      "title": "Backup: Command after a backup",
+      "description": "Shell command run in the backup folder after a backup where every plugin succeeded (env PLUGIN_BACKUP_DIR), e.g. a git commit + push or an rsync to copy the backups off the machine; retried at each daily run until it exits 0. Leave empty to run nothing.",
+      "default": ""
+    }
+  }
+}

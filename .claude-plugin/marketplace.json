@@ -1,0 +1,54 @@
+{
+  "name": "shared-mods",
+  "owner": {
+    "name": "mgr"
+  },
+  "description": "Claude Code mods: session labels, task state, token usage and cost, side pane, GitHub PR, backup",
+  "plugins": [
+    {
+      "name": "collect-usage",
+      "source": "./collect-usage",
+      "description": "Token usage of every session (CLI collect-usage: journal, reports, quota ratio, export); cost of the session and of its task for side-panel / task-status"
+    },
+    {
+      "name": "session-labels",
+      "source": "./session-labels",
+      "description": "Time-ranged labels per session (project, task, file, phase), set by hooks, resolvers or by hand"
+    },
+    {
+      "name": "task-status",
+      "source": "./task-status",
+      "description": "State of the tasks (phases, waiting, next, profile fields) keyed by a stable task id; CLI, skill, hooks"
+    },
+    {
+      "name": "task-status-odoo-ps",
+      "source": "./task-status-odoo-ps",
+      "description": "Profile odoo-ps of task-status (phases of an Odoo PS client task)"
+    },
+    {
+      "name": "side-panel",
+      "source": "./side-panel",
+      "description": "Pane beside the chat in every session, filled by other plugins through $.panel (zones: session, head, links, status, cost, next, details)"
+    },
+    {
+      "name": "session-labels-odoo",
+      "source": "./session-labels-odoo",
+      "description": "Odoo sessions: labels project / task / file (resolver of session-labels), client, task, version, worktree branch and odoo.com link in $.state and side-panel"
+    },
+    {
+      "name": "session-labels-odoo-mgr",
+      "source": "./session-labels-odoo-mgr",
+      "description": "Odoo sessions, personal conventions: link to the local instance beside the odoo.com link of session-labels-odoo"
+    },
+    {
+      "name": "gh-pr",
+      "source": "./gh-pr",
+      "description": "State of the GitHub PR of the session (gh pr view) in $.state, followed for other plugins through $.ghPr.watch, shown in side-panel"
+    },
+    {
+      "name": "plugin-backup",
+      "source": "./plugin-backup",
+      "description": "Backs up the state of the other plugins: each registers its CLI (export / import TSV), run daily, restored in order through $.pluginBackup"
+    }
+  ]
+}

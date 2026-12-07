@@ -1,0 +1,3 @@
+#!/bin/sh
+# session-labels: CLI of the session labels (session_labels.py), callable from bin/ of the plugin or through the shim of `session-labels link` (~/.local/bin)
+exec python3 "$(dirname "$0")/../session_labels.py" "$@"

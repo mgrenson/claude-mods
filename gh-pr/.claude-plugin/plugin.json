@@ -1,0 +1,6 @@
+{
+  "name": "gh-pr",
+  "version": "0.1.1",
+  "description": "State of the GitHub PR of the session (gh pr view: number, URL, state, review decision) in $.state, followed for other plugins through $.ghPr.watch, shown in side-panel",
+  "types": "./types/index.d.ts"
+}

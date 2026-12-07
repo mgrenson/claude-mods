@@ -1,0 +1,14 @@
+# Keys of the task files (task-status), first matching line wins. Copy to the config dir (`task-status config-dir`) as keys.conf and adapt.
+#   file <pattern> <key template> [closed] [track]
+#       pattern: ~ allowed, {path} = one or more folders/name, {id} = digits, other {name} = part of one path segment
+#       closed: the tasks of these files are closed at migration
+#       track: a file written by Claude (hook PostToolUse) without task creates its task
+#   profile <key glob> <profile>             profile of a new task (else default)
+file ~/work/clients/{client}/tasks/archive/{id}-{rest}.md  work/{client}/{id}  closed
+file ~/work/clients/{client}/tasks/{id}-{rest}.md          work/{client}/{id}  track
+file ~/notes/projects/plan-{path}.md                       projects/{path}  track
+file ~/notes/projects/{path}.md                            projects/{path}
+file ~/notes/home/{area}/{name}.md                         home/{area}/{name}  track
+# odoo-ps: given by the plugin task-status-odoo-ps; home: <config dir>/profiles/home.yaml
+profile work/*                         odoo-ps
+profile home/*                         home

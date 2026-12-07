@@ -1,0 +1,6 @@
+{
+  "description": "$.state local (URL of the local Odoo instance of the session, from the helper module of the option odooTools) and its link in side-panel",
+  "modules": [
+    "./register.ts"
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "name": "collect-usage",
+  "version": "0.9.5",
+  "description": "Token usage of every session (CLI collect-usage: journal, reports, quota ratio); cost of the session and of its task published for side-panel / task-status",
+  "types": "./types/index.d.ts",
+  "dependencies": [
+    "session-labels",
+    "task-status"
+  ],
+  "userConfig": {
+    "eurPerUsd": {
+      "type": "number",
+      "title": "Usage: € for 1 $",
+      "description": "How many € is 1 $? Converts the API prices (in $) into €.",
+      "default": 0.917
+    },
+    "seatEurMonth": {
+      "type": "number",
+      "title": "Usage: Seat price (€ per month)",
+      "description": "What does your Claude seat cost per month, in €? Turns the % of the weekly quota into € of subscription.",
+      "default": 22
+    },
+    "showWeeklyPct": {
+      "type": "boolean",
+      "title": "Usage: % of the weekly quota",
+      "default": true,
+      "description": "Show amounts as % of the weekly quota (once the quota ratio is measured)?"
+    },
+    "showSeatCost": {
+      "type": "boolean",
+      "title": "Usage: Subscription cost",
+      "default": true,
+      "description": "Show amounts as € of subscription (seat price x % of the quota, once the quota ratio is measured)?"
+    },
+    "showApiCost": {
+      "type": "boolean",
+      "title": "Usage: API cost",
+      "default": false,
+      "description": "Show amounts as € at API prices? Shown anyway when nothing else can be (quota ratio not measured yet, or the two others off)."
+    }
+  }
+}

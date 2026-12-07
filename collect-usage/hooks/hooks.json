@@ -1,0 +1,31 @@
+{
+  "description": "Cost of the session and of its task (collect_usage.py pane): $.state usage, zone cost of side-panel when it is there; weekly quota point at each turn; journals the token usage of the session at each end of turn and at the end of the session (collect_usage.py collect, base in the plugin data dir)",
+  "modules": [
+    "./register.ts"
+  ],
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/collect_usage.py\" collect --hook || true",
+            "async": true,
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/collect_usage.py\" collect --hook || true",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}

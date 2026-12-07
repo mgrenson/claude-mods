@@ -1,0 +1,12 @@
+# session-labels resolvers.conf: one command per line, in priority order (first value per key wins).
+# Copy to <data>/config/resolvers.conf (`session-labels config-dir` prints the dir) and adapt.
+# Without this file: the resolvers registered by plugins run by priority, then `session-name`.
+# With it: the registered resolvers it does not name run first, then these lines in order.
+#
+# a registered resolver, placed here by its source name (`session-labels resolvers` lists them)
+task-status
+# your own script, run as `python3 ~/bin/my_resolver.py resolve` (`.py`), else the command itself with `resolve`;
+# the origin of its labels is its file name without extension (my_resolver); protocol: README "Resolver protocol"
+# ~/bin/my_resolver.py
+# the built-in resolver (names.conf); it runs only when listed once this file exists
+session-name

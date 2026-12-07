@@ -1,0 +1,3 @@
+#!/bin/sh
+# task-status: CLI of the task states (task_status.py), callable from bin/ of the plugin or through the shim of `task-status link` (~/.local/bin)
+exec python3 "$(dirname "$0")/../task_status.py" "$@"

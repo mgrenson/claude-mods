@@ -1,0 +1,32 @@
+{
+  "description": "Notes each session (transcript, cwd, title) at its start and at each prompt; labels kept after /clear (base in the plugin data dir)",
+  "modules": [
+    "./register.ts"
+  ],
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/session_labels.py\" observe --hook || true",
+            "async": true,
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/session_labels.py\" observe --hook || true",
+            "async": true,
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}

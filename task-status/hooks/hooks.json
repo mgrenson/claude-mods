@@ -1,0 +1,31 @@
+{
+  "description": "At session start: summary of the task of the session (phase, waiting, next) as context. After a Write of a task file (keys.conf): file attached to its task, or task created (track patterns). Module: $.state pane (task of the session) and its sections in side-panel when it is there",
+  "modules": [
+    "./register.ts"
+  ],
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/task_status.py\" hook || true",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/task_status.py\" hook || true",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,134 @@
+# Pane structure (side-panel and its providers)
+
+side-panel draws a pane next to the chat in any session. Other plugins push their sections into it with `$.panel`,
+without a declared dependency: soft call `try { await $.panel.section(...) } catch {}`. Without side-panel they push
+nothing. Without them, side-panel shows only the session section.
+
+| plugin | role in the pane | publishes (`$.state`) | zones filled |
+|---|---|---|---|
+| **side-panel** | layout (zones), block drawing, session section, `/panel` | `sections` (what was pushed), `base` (cwd, branch, model) | `session` |
+| **session-labels** | session title and labels valid now | `now` = `{title, labels}` | none (read by side-panel) |
+| **task-status** | task of the session: title, phases (with cost and orchestrator / agents bar when collect-usage is there), pills, next, PR; `/task` | `pane` (`task_status.py pane --json`) | `head`, `links` (order 10), `status`, `next`, `details` |
+| **task-status-odoo-ps** | gives its `profiles/` folder to task-status (`$.taskStatus.profiles`, at each session start); no section | none | none |
+| **collect-usage** | cost of the session and of its task, quota | `usage` (`collect_usage.py pane --json` + texts) | `cost`; cost per phase read by task-status |
+| **session-labels-odoo** | Odoo session: `#id`, client, version, worktree branch, "staging flow"; odoo.com link; gives the worktree to gh-pr | `odoo` (`odoo_labels.py state`) | `head` (order 1), `links` (order 0) |
+| **session-labels-odoo-mgr** | link to the local instance (personal) | `local` | `links` (order 1) |
+| **gh-pr** | PR of the session (`gh pr view`): link and state pill; `$.ghPr.watch` | `pr`, `watches` | `links` (order 5) |
+
+The only link between plugins is the side-panel contract (`types/index.d.ts`: blocks, tones, zone names). Providers
+send JSON data, not UI. task-status and collect-usage keep a local copy of it (the part they use) in their
+`types/index.d.ts`; task-status also declares there the part of collect-usage's `usage` that it reads.
+
+## Flow
+
+```mermaid
+flowchart LR
+    subgraph CC["Claude Code"]
+        EV["events<br/>session start, end of turn,<br/>Bash command task-status / collect-usage"]
+        CMD["/task, /panel"]
+    end
+
+    subgraph SC["session-labels"]
+        SCM["hooks/register.ts"]
+        SCPY["session_labels.py now"]
+    end
+
+    subgraph TS["task-status"]
+        TSM["hooks/register.ts"]
+        TSPY["task_status.py pane"]
+    end
+
+    subgraph CU["collect-usage"]
+        CUM["hooks/register.ts"]
+        CUPY["collect_usage.py pane"]
+    end
+
+    subgraph SP["side-panel"]
+        API["$.panel<br/>section, remove"]
+        ST[("$.state<br/>sections, base")]
+        PANE["Pane<br/>dock / inline"]
+    end
+
+    NOW[("$.state<br/>session-labels/now")]
+    TPANE[("$.state<br/>task-status/pane")]
+    USAGE[("$.state<br/>collect-usage/usage")]
+
+    EV -- "1" --> SCM
+    EV -- "1" --> TSM
+    CMD --> TSM
+    SCM -- "2" --> SCPY
+    SCM -- "3" --> NOW
+    NOW -. "4 state.set: task / file changed" .-> TSM
+    TSM -- "5 python3" --> TSPY
+    TSM -- "6" --> TPANE
+    TSM -- "7 sections" --> API --> ST
+    ST -- "8 redraw" --> PANE
+    NOW -. "8 labels" .-> PANE
+    EV -- "1" --> CUM
+    NOW -. "4 task changed" .-> CUM
+    TPANE -. "4 phases changed" .-> CUM
+    CUM -- "5 python3" --> CUPY
+    CUM -- "6" --> USAGE
+    CUM -- "7 zone cost" --> API
+    USAGE -. "9 state.set: cost per phase" .-> TSM
+```
+
+1. **Triggers**: each provider reads again what concerns it on its own events (no timer, except gh-pr: every 60 s
+   while the PR is open). Reads requested during a read in progress are grouped into one.
+2. **Labels**: session-labels runs `session_labels.py now` at session start, 3 s later (the `observe` hook is async),
+   at each end of turn and after a Bash command `session-labels` / `task-status`.
+3. It publishes `now` only when the value changed.
+4. task-status listens to the writes of `now` (`state.set` hook) and reads again when `task` or `file` changes, e.g.
+   after `/task use` or `task-status use`. collect-usage reads again when `task` changes or when the phase state
+   changes (`pane` of task-status: the split of `_unknown` depends on it).
+5. **Task**: task-status runs `task_status.py pane --json --session <id>`. The script returns the task data (`{}`
+   without a task) and aligns the `phase` / `pass` labels of the session on the way. **Cost**: collect-usage runs
+   `collect_usage.py pane` (quota point, collection, cost of the session and of the task per phase, orchestrator /
+   agents; details in the `STRUCTURE.md` of collect-usage), with or without side-panel.
+6. They publish `pane` and `usage`, readable by other plugins (status line, session-labels-odoo for `flow`...).
+7. **Sections**: `sectionsOf(pane)` builds one contribution per zone, under the ids `task-head`, `task-status`,
+   `task-pills`, `task-links`, `task-next` and `task-details`. Those no longer needed are removed. Done only when
+   side-panel is loaded: a soft call checks it. collect-usage pushes its `usage` section (zone `cost`). Each one pushes
+   again only when its sections changed.
+8. **Drawing**: side-panel sorts the sections by zone then by `order` and draws them. The `session` section reads
+   `now` at render time, so the drawing follows on its own.
+9. **Cost per phase**: task-status hears the write of `usage` and pushes its sections again without reading the task:
+   amount and orchestrator (orange) / agents (lavender) bar on each phase, legend above (total of the task).
+
+## Zones
+
+Full screen, next to the chat (order fixed by side-panel, unknown zone last):
+
+| zone | content | who |
+|---|---|---|
+| `session` | session title, cwd, branch, model, labels (per the `showLabel<Key>` options, by default without `subject`, `phase`, `pass`; without `task` / `file` when a section fills `head`) | side-panel |
+| `head` | task title, `closed` (order 0); `#id · client · version · branch` (order 1) | task-status, session-labels-odoo |
+| `links` | odoo.com link (order 0), Local (1), PR and its state (5); PR link of task-status (10, only without gh-pr) | session-labels-odoo, -mgr, gh-pr, task-status |
+| `status` | pills (KO, waits outside phases) and `done/total`, progress bar, cost legend, phases with dotted leaders, `×N`, wait, orchestrator / agents bar and amount | task-status |
+| `cost` | phases outside the task, task total, session, quota ratio, models without a price | collect-usage |
+| `next` | Next action (box) | task-status |
+| `details` | description (`Description` title; shown with the option `showDescription`) | task-status |
+
+Above the prompt (classic mode):
+
+| zone | content |
+|---|---|
+| `top` | phases on one line that wraps |
+| `line` | one line shared by all: pills and count (task-status), `≈ total` of the task (collect-usage), links (`#id`, Local, `PR #n`) |
+| `bottom` | `Next: ...` truncated |
+
+Dotted leaders, bars and legends are drawn full screen only. The `session` section has nothing above the prompt: a
+session without a task shows nothing there.
+
+Sections of the same zone follow each other without a blank line (title then meta, links of several plugins); a blank
+line separates the zones.
+
+## Odoo and GitHub
+
+- session-labels-odoo reads the `project` / `task` labels (`now` of session-labels), publishes `odoo` and pushes meta
+  and link; it gives the worktree of the task to gh-pr (`$.ghPr.watch({source, dir})`). session-labels-odoo-mgr reads
+  `odoo` and adds the Local link.
+- task-status gives the `pr` field of the task to gh-pr (`ref`, takes priority). gh-pr publishes `pr`; task-status
+  hears its write and runs `task_status.py github` (phases of the `github` mapping of the profile, field `pr`, origin
+  `github`), then reads the task again.
+- No component writes into the data of another: each one publishes, the reader decides.

@@ -1,0 +1,3 @@
+#!/bin/sh
+# plugin-backup: CLI of the plugin backup (plugin_backup.py), callable from bin/ of the plugin or through the shim of `plugin-backup link` (~/.local/bin)
+exec python3 "$(dirname "$0")/../plugin_backup.py" "$@"

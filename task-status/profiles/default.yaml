@@ -1,0 +1,26 @@
+# Phases of a task: key, label, actor (claude | both | me | time | a third party), done = when the phase is done.
+label: Default
+phases:
+  - key: brainstorming
+    label: Brainstorming
+    actor: both
+    done: the chosen solution is written in the task file
+  - key: analysis
+    label: Analysis
+    actor: both
+    done: I validated the plan
+  - key: implementation
+    label: Implementation
+    actor: claude
+    done: the code is written and checked
+  - key: validation
+    label: Validation
+    actor: me
+    done: I tested it; KO -> implementation active again
+fields: [waiting, next]
+# share of each phase for the calls of the old sessions whose phase was not deduced (dispatch.py)
+weights:
+  brainstorming: 30
+  analysis: 20
+  implementation: 35
+  validation: 15

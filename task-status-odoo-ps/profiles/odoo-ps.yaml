@@ -1,0 +1,63 @@
+# Phases of an Odoo PS task (keys odoo/<client>/<id>, labels of session-labels-odoo).
+label: Odoo PS
+actors:
+  ba: BA / client
+phases:
+  - key: brainstorming
+    label: Brainstorming
+    actor: both
+    done: the analysis is written in the task file
+  - key: analysis
+    label: Analysis
+    actor: both
+    done: go of the client (waiting client until then)
+  - key: implementation
+    label: Implementation
+    actor: claude
+    done: implementation commit (worktree, task DB)
+  - key: quality
+    label: Quality
+    actor: claude
+    done: review of the change done, then local-validation active (my turn)
+  - key: local-validation
+    label: Local validation
+    actor: me
+    done: I reviewed and tested locally
+  - key: pr
+    label: PR
+    actor: claude
+    done: PR open (on my order; read from GitHub)
+  - key: uat
+    label: UAT
+    actor: ba
+    done: the BA / client validated
+  - key: review
+    label: Review
+    actor: reviewer
+    done: PR approved by a peer (read from GitHub)
+  - key: release
+    label: Release
+    actor: claude
+    done: PR merged (read from GitHub)
+flows:
+  branch: [brainstorming, analysis, implementation, quality, local-validation, pr, uat, review, release]
+  staging: [brainstorming, analysis, implementation, quality, local-validation, pr, review, release, uat]
+github:
+  pr: pr
+  review: review
+  release: release
+fields: [flow, waiting, next, pr]
+# next action written when the last phase is done ({client}: from the task key, keys.conf)
+done_next: cl clean {client} (archives the notes, drops the DB and the worktree of the task)
+notes:
+  - "flow: branch (the dev branch goes to staging: pr -> uat ∥ review -> release) or staging (PR merged on the only staging for the validation: pr -> review -> release -> uat; each fix = new branch + new PR, implementation to release replayed); default: UAT_FLOW of the client CLAUDE.md, else ask me when entering the PR phase"
+  - "pr: <org>/<repo>#<n> of the open PR; a new PR replaces the previous one; pr / review / release states come from GitHub (written by task-status from gh-pr, origin github)"
+  - "after a KO (UAT or Review): implementation active again; ask me, depending on the size of the fix, whether quality and local-validation must be redone (yes -> todo, no -> stay done)"
+  - session arriving midway (review of someone else's PR, resume...) -> previous phases done / skipped
+# share of each phase for the calls of the old sessions whose phase was not deduced (dispatch.py)
+weights:
+  brainstorming: 40
+  analysis: 10
+  implementation: 20
+  quality: 10
+  local-validation: 20

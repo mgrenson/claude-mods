@@ -1,0 +1,123 @@
+# task-status
+
+State of the tasks (phases, waiting, next, fields of a profile) in a SQLite base, keyed by a stable task id, instead of
+a YAML header in each task file. Works with or without a task file.
+
+```bash
+claude plugin install task-status@shared-mods    # installs session-labels with it
+```
+
+Shared facts (data dir, options, backup, `link`, rules between plugins, glossary): [top README](../README.md).
+
+- CLI `task-status` (`bin/`, or the shim of `task-status link`, see below) - usage in the docstring of `task_status.py`
+- skill `task-status`: when and how Claude updates the state
+- hook `SessionStart`: summary of the task of the session (phase, waiting, next) as context
+- hook `PostToolUse` (`Write`): a task file of `keys.conf` written by Claude -> attached to its task when that task
+  has no file (or its file is gone: renamed); no task yet and a `track` pattern -> task created (profile and title
+  from `keys.conf` and the `# ` title of the file), session bound to it
+
+Requires the plugin **session-labels**, and never writes its base. Task of a session: its binding (`use`, `new`,
+kept in the base of task-status), else its label `task` if registered, else the task of its label `file`.
+task-status is a resolver of session-labels (`task-status resolve`, registered by the module at session start, source
+`task-status`, priority 10): it answers `task`, `file`, `project` (field of the task), `phase` / `pass` (current phase of the task) of a session, and
+session-labels writes them (origin `task-status`) -> the calls of the session are counted per phase (collect-usage).
+After a change of these answers (`new`, `use`, a phase changed by `set` / `github`, `file`, `rename`) it asks
+`session-labels resolve --session <id>`; a task renamed or a file moved: `session-labels relabel`. `use` / `new` in a
+session holding a manual label of another task / file (an old `/task use`): the choice goes to session-labels as
+manual input (`set` / `unset --origin manual`), since a resolver never replaces a manual label. Labels read through its
+view `labels_v1`; CLI: `$SESSION_LABELS_CLI`, else the enabled plugin found by `claude plugin list --json` (kept in meta).
+
+Read by collect-usage through the CLI only: `show --json --session <id>` (state + profile), `list --full`.
+
+## Module (pane, side-panel)
+
+Overview of the pane and its providers (flow, zones): `STRUCTURE.md` of side-panel. Internals of task-status: `STRUCTURE.md`.
+What it pushes uses the block vocabulary of side-panel ([README](../side-panel/README.md#contract-for-section-providers)).
+
+`hooks/register.ts`, reading and pushing only when the plugin **side-panel** is loaded (soft call, no dependency):
+
+- `session.start`: registers the resolver (`$.sessionLabels.resolvers({ source: 'task-status', path: bin/task-status,
+  priority: 10 })`, soft call); the origin of its labels is the name of that command file
+- `$.state` `{task-status, pane}` = `task-status pane --json` (title, phases in the order of the flow with passes and
+  waits, badges, next, PR; `{}` without a task), contract in `types/index.d.ts`; read again at session start, at the
+  end of each turn, after a Bash `task-status` command and when the labels `task` / `file` of session-labels change
+- sections pushed to side-panel (`$.panel.section`): zones `head` (title), `links` (PR), `status` (pills, progress,
+  phases; inline: phases on top, pills and count on the shared line), `next` (next action; inline: bottom), `details`
+  (registered title when another one is shown); removed when the session has no task
+- with the cost of the task published by collect-usage (`$.state` `{collect-usage, usage}`, read without a
+  dependency, followed by a `state.set` hook): amount and bar orchestrator / agents on each phase, legend (total) above
+  the phases; absent: no cost
+- `/task` (summary, `use <file|key>|none`, `<phase> ok|ko|skip|active|todo`), e.g. `/task`, `/task use 4321-fix.md`, `/task use none`,
+  `/task analysis ok`, `/task implementation ko` (the phase: key, label or unique start; sets with origin `me`)
+- with the plugin **gh-pr** (soft call, no dependency): `$.ghPr.watch({ source: 'task-status', ref: <field pr> })`; at each
+  change of `{gh-pr, pr}` (found from a ref or from a folder given by a plugin, not from the cwd):
+  `task-status github --json '<pr>'` -> phases of the `github` mapping of the profile (`pr` open -> done, review
+  APPROVED -> done / CHANGES_REQUESTED -> ko, release MERGED -> done), field `pr` when it is a new PR, origin `github`;
+  applied once per change of the PR, so a state set by hand afterwards stays; the PR link is then left to gh-pr
+- API for the plugins that extend it: `$.taskStatus.profiles({ source, dir })` gives a folder of profiles, kept in the
+  base (meta `profiles.dirs`, one folder per source) so the CLI finds it out of Claude Code too
+- API `$.taskStatus.cli()`: path of the task-status CLI of the installed plugin (`<plugin root>/bin/task-status`);
+  consumers pass it as env `TASK_STATUS_CLI` to their Python
+- `task-status link [--dir D] [--force]`: run it once from Claude's Bash tool (the plugin `bin/` is on its PATH there, not
+  in a terminal). Writes the shim `D/task-status` (D: `$TASK_STATUS_LINK_DIR`, else `~/.local/bin`, which must be on your
+  `PATH`), a POSIX sh script that finds the installed plugin at each call (cache in `$XDG_CACHE_HOME/task-status/cli`).
+  Replaces a symlink or an earlier shim, any other file only with `--force` ([top README](../README.md#finding-another-plugins-cli))
+
+Title: `# ` title of the file without the last segment of the key in front (`4321 - Fix` -> `Fix`), else the registered
+title, else the key. `set` (or `github`) that finishes the task without `next=`: `next` = `done_next` of the profile,
+placeholders filled from the key by the first `keys.conf` template it matches (`odoo/{client}/{id}` -> `{client}`),
+the others left out.
+
+## CLI
+
+Session: `--session <id>` (default `$CLAUDE_CODE_SESSION_ID`); task: `--task <key or unique part>` (default: task of the session). Full list: docstring of `task_status.py`.
+
+```bash
+task-status show                          # task of the session ({} with --json when none)
+task-status new odoo/acme/4321 --file ~/work/clients/acme/tasks/4321-fix.md --title "Fix"   # register and bind
+task-status set analysis=done implementation=active next="write the tests" waiting=me
+task-status use odoo/acme/4321            # bind the session to an existing task (key or file; `none` to unbind)
+task-status list work/ --open             # tasks under a prefix, not closed
+task-status close                         # `--undo` reopens
+task-status config-dir                    # where profiles/ and keys.conf go
+```
+
+## Options
+
+Plugin options (`userConfig`): how to set them is in the [top README](../README.md#options).
+
+| option | what | default |
+|---|---|---|
+| `barScale` | cost bars of the phases: `same` (one width, only the split) or `amount` (length follows the cost) | `same` |
+| `showAgentSplit` | bar in two colors orchestrator / agents, with a legend; off: one color | on |
+| `showPills` | status pills (KO, your turn, waiting...) | on |
+| `showNext` | next action | on |
+| `showLinks` | PR link (when gh-pr does not show it) | on |
+| `showDescription` | description (docked) | on |
+
+## Base
+
+`task-status.db` in `$TASK_STATUS_DIR`, else `<data>` = the plugin data dir ([top README](../README.md#data-and-settings); the old `~/.local/state/task-status` is moved there on first use; deleted by `claude plugin uninstall` unless `--keep-data`: back it up with plugin-backup): `tasks` (register), `phases`, `fields`, `events`
+(every change, with session and origin; `pass:<phase>` when a phase turns active again), `bindings` (task given to
+a session, `''` = none; filled once from the labels `task` of session-labels of origin `task-status` / `manual`). Backup: install plugin-backup, task-status registers itself; manual: `task-status export
+<dir>` (`<dir>` mandatory; TSV, one per table; only the files whose content changed are rewritten), `task-status import <dir> [--apply]` (adds the missing tasks, events and bindings of sessions not bound yet, never overwrites). A base of an older schema is refused: migrate it first
+with an older version of the plugin.
+
+## Settings
+
+In the config dir (`$TASK_STATUS_CONFIG`, else `<data>/config/`; the old `~/.config/task-status` is moved there on first use, deleted by uninstall unless `--keep-data`; `task-status config-dir` prints it):
+
+- `profiles/<name>.yaml`: phases of a profile; else the folders other plugins give (`$.taskStatus.profiles`, e.g.
+  `odoo-ps` of [task-status-odoo-ps](../task-status-odoo-ps/README.md); `task-status profiles` lists them), else
+  `profiles/` of the plugin (`default`)
+- `keys.conf`: key of a task file and profile of a new task: copy `keys.conf.example` (in the plugin folder) there and adapt it:
+  `cp <plugin folder>/keys.conf.example "$(task-status config-dir)/keys.conf"`
+
+Task key: fixed at creation (moved file or new title -> same key); from the file (`keys.conf`), else from the labels of
+the session (`task`, else `project` + `subject`), else `session/<id>`. A key missing from the register never creates a
+task by itself (only a file written on a `track` pattern does, see the hook).
+
+## Tests
+
+`python3 -m unittest discover -s tests` (temporary bases; `$SESSION_LABELS_CLI`, by default `../session-labels/bin/session-labels`; skipped without it);
+`claude plugin test .` (module, `tests/pane.test.ts`); type check: `npx -p typescript tsc -p .` (see Prerequisites in the [top README](../README.md#prerequisites)).

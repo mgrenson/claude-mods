@@ -1,0 +1,51 @@
+{
+  "name": "task-status",
+  "version": "0.6.5",
+  "description": "State of the tasks (phases, waiting, next, fields of a profile) in a base, keyed by a stable task id; CLI task-status, skill task-status, task summary at session start",
+  "dependencies": [
+    "session-labels"
+  ],
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "barScale": {
+      "type": "string",
+      "title": "Task: Cost bars of the phases",
+      "options": [
+        "same",
+        "amount"
+      ],
+      "default": "same",
+      "description": "Length of the cost bar of each phase: same (one width, only the split orchestrator / agents) or amount (follows the cost of the phase, the largest at full width)?"
+    },
+    "showAgentSplit": {
+      "type": "boolean",
+      "title": "Task: Orchestrator / agents split",
+      "default": true,
+      "description": "Split the cost bar of each phase in two colors, orchestrator and agents, with a legend? Off: one color, no legend."
+    },
+    "showPills": {
+      "type": "boolean",
+      "title": "Task: Status pills",
+      "default": true,
+      "description": "Show the status pills of the task (KO, your turn, waiting for someone...)?"
+    },
+    "showNext": {
+      "type": "boolean",
+      "title": "Task: Next action",
+      "default": true,
+      "description": "Show the next action of the task?"
+    },
+    "showLinks": {
+      "type": "boolean",
+      "title": "Task: Links",
+      "default": true,
+      "description": "Show the link to the PR of the task (when gh-pr does not already show it)?"
+    },
+    "showDescription": {
+      "type": "boolean",
+      "title": "Task: Description",
+      "default": true,
+      "description": "Show the description of the task in the docked panel?"
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "description": "Gives the profiles/ folder of the plugin to task-status ($.taskStatus.profiles) at session start",
+  "modules": [
+    "./register.ts"
+  ]
+}

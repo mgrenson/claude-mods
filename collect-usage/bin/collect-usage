@@ -1,0 +1,3 @@
+#!/bin/sh
+# collect-usage: CLI of the token usage (collect_usage.py), callable from bin/ of the plugin or through the shim of `collect-usage link` (~/.local/bin)
+exec python3 "$(dirname "$0")/../collect_usage.py" "$@"
