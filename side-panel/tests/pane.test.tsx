@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 
-import { baseSection, byZone, modelText, contextSegments, duration, edit, fromOptions, inlineRow, labelColumn, labelText, quotaSegments, sortSections, toUsage, upsert, usageSection } from '../hooks/register'
+import { baseSection, byZone, isJoined, isRuled, modelText, contextSegments, duration, edit, fromOptions, inlineRow, labelColumn, labelText, quotaSegments, sortSections, toUsage, upsert, usageSection } from '../hooks/register'
 import type { PanelSection, PanelUsage } from '../types'
 
 const PANE = {
@@ -189,8 +189,9 @@ test('docked, the zones are drawn in order with their blocks', async ($, on) => 
     expect((await ui.find({ type: 'Text', text: /^Project$/ }))?.text).toBe('Project')
     expect((await ui.find({ type: 'Text', text: /^22.84/ }))?.text).toBe('22.84 $')
     expect((await ui.find({ type: 'Text', text: /^agents$/ }))?.text).toBe('agents')
-    // One rule between two zones (session, head, status, cost, next, somewhere; usage empty: no base read), across the width
-    expect((await ui.findAll({ type: 'Text', text: /^─{60}$/ })).length).toBe(5)
+    // Zones session, head, status, cost, next, somewhere (usage empty: no base read): a rule across the width between
+    // session and head, status and cost; an empty row before status (opens on its bar), and around next (a frame)
+    expect((await ui.findAll({ type: 'Text', text: /^─{60}$/ })).length).toBe(2)
     await ui.unmount()
   }
 })
@@ -273,6 +274,22 @@ test('/panel opens the pane', async ($, on) => {
   const answer = await $.command.run({ command: 'panel', args: '' } as never)
   expect(JSON.stringify(answer)).toContain('Side panel opened')
   expect(opened).toEqual(['side-panel'])
+})
+
+test('a rule between zones, not beside a progress bar or a frame; a count row joined to its bar', () => {
+  const zone = (...blocks: PanelSection['blocks']): PanelSection[] => [{ id: 'x', zone: 'x', order: 0, blocks }]
+  const text = { type: 'text' as const, text: 'a' }
+  const pills = { type: 'pills' as const, pills: [], right: '2/4' }
+  const progress = { type: 'progress' as const, segments: [], total: 4 }
+  const callout = { type: 'callout' as const, title: 'Next', text: 'b' }
+  expect(isRuled(zone(text), zone(text))).toBe(true)
+  expect(isRuled(zone(text), zone(pills, progress, text))).toBe(false)
+  expect(isRuled(zone(text), zone(progress))).toBe(false)
+  expect(isRuled(zone(text), zone(pills, text))).toBe(true)
+  expect(isRuled(zone(text), zone(callout))).toBe(false)
+  expect(isRuled(zone(callout), zone(text))).toBe(false)
+  expect(isJoined(pills, progress)).toBe(true)
+  expect(isJoined(progress, pills)).toBe(false)
 })
 
 test('sections are grouped by zone, in order', () => {

@@ -322,16 +322,20 @@ export const register: Register = (on, options) => {
         </Box>
       )
     }
-    // A dim rule between zones; the sections of a zone follow each other (title then meta, links of several plugins).
+    // Between zones a dim rule, or an empty row beside a bar or a frame (they mark the break themselves); the sections
+    // of a zone follow each other (title then meta, links of several plugins).
+    const zones = byZone(all.filter(one => one.blocks.length))
     return (
       <Box flexDirection="column">
-        {byZone(all.filter(one => one.blocks.length)).map((zone, at) => (
+        {zones.map((zone, at) => (
           <Box flexDirection="column">
-            {at > 0 && <Text dimColor>{RULE.repeat(width)}</Text>}
+            {at > 0 && (isRuled(zones[at - 1]!, zone) ? <Text dimColor>{RULE.repeat(width)}</Text> : <Text> </Text>)}
             {zone.map(one => (
               <Box flexDirection="column">
                 {one.title && <Text bold dimColor>{one.title}</Text>}
-                <Box flexDirection="column" gap={1}>{one.blocks.map(draw)}</Box>
+                {one.blocks.map((block, index) => (
+                  <Box flexDirection="column" marginTop={index > 0 && !isJoined(one.blocks[index - 1]!, block) ? 1 : 0}>{draw(block)}</Box>
+                ))}
               </Box>
             ))}
           </Box>
@@ -339,6 +343,21 @@ export const register: Register = (on, options) => {
       </Box>
     )
   })
+}
+
+/** A count row (pills) and its progress bar are drawn together, without the empty row between blocks. */
+export function isJoined(before: PanelBlock, block: PanelBlock): boolean {
+  return before.type === 'pills' && block.type === 'progress'
+}
+
+/**
+ * Whether a rule separates two zones: not when the next one opens on a progress bar (its count row above it
+ * included) or a frame, nor when the previous one ends on a frame.
+ */
+export function isRuled(before: PanelSection[], after: PanelSection[]): boolean {
+  const first = after[0]!.blocks
+  const opensOnBar = first[0]?.type === 'progress' || (first[1] !== undefined && isJoined(first[0]!, first[1]))
+  return !opensOnBar && first[0]?.type !== 'callout' && before.at(-1)!.blocks.at(-1)?.type !== 'callout'
 }
 
 /** Hidden by the content of the pane: task / file when the task is in `head`, phase / pass when its phases are in `status`. */
