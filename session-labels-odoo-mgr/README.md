@@ -1,6 +1,6 @@
 # session-labels-odoo-mgr
 
-**What for**: open the local Odoo instance of the session from the pane. Only for the author's own setup (needs its helper scripts).
+**What for**: if your name is MGR, open the local Odoo instance of the session from the pane. If it is not, this plugin needs MGR's helper scripts (option `odooTools`) and you probably want something else.
 
 Claude Code plugin (Python + TypeScript module) for the author's own Odoo setup: the link to the local Odoo instance of the session, beside the odoo.com link of session-labels-odoo. It only works with a folder of helper scripts that you provide (option `odooTools`, below); do not install it without them. Shared facts (options, rule between plugins, `$.state`, APIs): [top README](../README.md).
 

@@ -34,7 +34,7 @@ Example: you start `claude -n "[4321] acme : dev - fix filter"`. The Odoo resolv
 | the state of the GitHub PR of the session | [gh-pr](gh-pr/README.md) | PR link and state pill; with task-status, the review phases follow it | the `gh` program | - |
 | Odoo PS sessions recognized by their name or folder: client, task, version, branch, odoo.com link | [session-labels-odoo](session-labels-odoo/README.md) | Odoo line and link | session-labels | - |
 | the phases of an Odoo PS client task | [task-status-odoo-ps](task-status-odoo-ps/README.md) | PS phases | task-status | - |
-| the link to the local Odoo instance (the author's own setup) | [session-labels-odoo-mgr](session-labels-odoo-mgr/README.md) | local URL | session-labels-odoo | - |
+| to be called MGR (then: the link to the local Odoo instance of the session, through MGR's own helper scripts) | [session-labels-odoo-mgr](session-labels-odoo-mgr/README.md) | local URL | session-labels-odoo | - |
 
 "needs" = `dependencies` of `plugin.json`, installed with the plugin. Everything else is optional: a missing peer means less shown, never an error. side-panel, session-labels, plugin-backup and gh-pr work alone (gh-pr is shown only with side-panel).
 
