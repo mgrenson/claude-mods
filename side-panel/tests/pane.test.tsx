@@ -309,8 +309,8 @@ test('options: folder, branch, model and labels shown or hidden', () => {
   expect(model(usageSection(info))).toBe('Model=opus')
   const options = fromOptions({ showFolder: false, showModel: false, showLabelSubject: true, showLabelProject: false, showLabelPhase: false, showLabelOther: 'x' })
   const set = baseSection(info, { ...CONTEXT, labels: { ...CONTEXT.labels, client: 'acme' } }, '/home/odoo', {}, options)
-  // A label without an option (client) is shown.
-  expect(rows(set)).toEqual(['Client=acme', 'File=~/dev/shared/plan.md', 'Pass=2', 'Subject=composants usage', 'Task=shared/composants-usage', 'Branch=main'])
+  // A label without an option (client) is shown; the subject is in the title: hidden
+  expect(rows(set)).toEqual(['Client=acme', 'File=~/dev/shared/plan.md', 'Pass=2', 'Task=shared/composants-usage', 'Branch=main'])
   expect(usageSection(info, options).blocks).toEqual([])
   expect(baseSection(info, {}, '/home/odoo', {}, fromOptions({ showFolder: false, showBranch: false })).blocks).toEqual([])
 })
@@ -321,9 +321,15 @@ test('the task and its phases shown by other plugins hide their labels', () => {
     (baseSection(info, CONTEXT, '/home/odoo', shown).blocks[1] as { rows: { text: string }[] }).rows.map(row => row.text)
   expect(keys({})).toEqual(['File', 'Pass', 'Phase', 'Project', 'Task', 'Path'])
   expect(keys({ hasHead: true })).toEqual(['Pass', 'Phase', 'Project', 'Path'])
-  expect(keys({ hasStatus: true })).toEqual(['File', 'Project', 'Task', 'Path'])
+  expect(keys({ hasStatus: true })).toEqual(['Project', 'Path'])
   expect(keys({ hasHead: true, hasStatus: true })).toEqual(['Project', 'Path'])
   expect(labelText('project')).toBe('Project')
+  // The subject is hidden when the title holds it
+  const subject = fromOptions({ showLabelSubject: true })
+  const labels = (title: string) =>
+    (baseSection(info, { title, labels: { subject: 'composants usage' } }, '/home/odoo', {}, subject).blocks[1] as { rows: { text: string }[] }).rows.map(row => row.text)
+  expect(labels('outils : composants usage')).toEqual(['Path'])
+  expect(labels('outils : autre chose')).toEqual(['Subject', 'Path'])
 })
 
 test('one label column for the whole pane: the widest label, a third of the width at most', () => {

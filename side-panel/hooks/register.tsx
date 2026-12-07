@@ -39,7 +39,7 @@ const ZONES: readonly PanelZone[] = ['usage', 'session', 'head', 'links', 'statu
 const DOCK_ONLY = new Set<PanelBlock['type']>(['legend'])
 // Width of the bars of an items block (orchestrator / agents split).
 const BAR_CELLS = 10
-// Hidden while a contribution fills the zone `head` (the task is shown there), or the zone `status` (its phases).
+// Hidden while a contribution shows the task (zone `head` or `status`), phase / pass while its phases are shown (`status`).
 const TASK_LABELS = new Set(['task', 'file'])
 const PHASE_LABELS = new Set(['phase', 'pass'])
 // Room between the label column and the values; the column takes a third of the width at most.
@@ -360,7 +360,7 @@ export function isRuled(before: PanelSection[], after: PanelSection[]): boolean 
   return !opensOnBar && first[0]?.type !== 'callout' && before.at(-1)!.blocks.at(-1)?.type !== 'callout'
 }
 
-/** Hidden by the content of the pane: task / file when the task is in `head`, phase / pass when its phases are in `status`. */
+/** Hidden by the content of the pane: task / file when the task is in `head` or `status`, phase / pass when its phases are in `status`. */
 export type Shown = { hasHead?: boolean; hasStatus?: boolean }
 
 /** Label as drawn: its first letter in capital (`project` -> `Project`). */
@@ -386,13 +386,18 @@ export function usageSection(info: PanelBase, options: Display = DISPLAY, usage?
 
 /**
  * Zone `session`: session title, then one row per label valid now (capitalized, sorted), Path and Branch; nothing for
- * what is unknown or hidden by the options or by the content of the pane (`shown`).
+ * what is unknown or hidden by the options or by the content of the pane (`shown`); the subject is hidden when the
+ * title holds it (a title is often `<activity> : <subject>`).
  */
 export function baseSection(info: PanelBase, context: Context, home?: string, shown: Shown = {}, options: Display = DISPLAY): PanelSection {
   const short = (value: string) => (home && (value === home || value.startsWith(`${home}/`)) ? `~${value.slice(home.length)}` : value)
-  const isShown = (key: string) =>
-    !options.hiddenLabels.has(key) && !(shown.hasHead && TASK_LABELS.has(key)) && !(shown.hasStatus && PHASE_LABELS.has(key))
-  const labels = Object.entries(context.labels ?? {}).filter(([key]) => isShown(key)).sort()
+  const hasTask = shown.hasHead || shown.hasStatus
+  const isShown = ([key, value]: [string, string]) =>
+    !options.hiddenLabels.has(key) &&
+    !(hasTask && TASK_LABELS.has(key)) &&
+    !(shown.hasStatus && PHASE_LABELS.has(key)) &&
+    !(key === 'subject' && value && context.title?.includes(value))
+  const labels = Object.entries(context.labels ?? {}).filter(isShown).sort()
   const rows: PanelRow[] = labels.map(([key, value]) => ({ text: labelText(key), tone: 'dim', value: short(value), valueTone: 'default' }))
   if (options.showFolder && info.cwd) rows.push({ text: 'Path', tone: 'dim', value: short(info.cwd), valueTone: 'default' })
   if (options.showBranch && info.branch) rows.push({ text: 'Branch', tone: 'dim', value: info.branch, valueTone: 'default' })
