@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, PluginOptions, Register, RenderElement, SessionUsage } from 'claude-code'
 
-import type { PanelBase, PanelBlock, PanelLimit, PanelInlineZone, PanelItem, PanelSection, PanelSegment, PanelText, PanelTone, PanelUsage, PanelZone } from '../types'
+import type { PanelBase, PanelBlock, PanelLimit, PanelInlineZone, PanelItem, PanelRow, PanelSection, PanelSegment, PanelText, PanelTone, PanelUsage, PanelZone } from '../types'
 
 const PANE = 'side-panel'
 const SECTIONS = { plugin: 'side-panel', key: 'sections' } as const
@@ -34,13 +34,16 @@ const COLORS: Record<PanelTone, string | undefined> = {
   lavender: '#b39ddb',
 }
 // Layout fixed here: docked zones in this order (unknown ones at the end); inline: top, line, bottom.
-const ZONES: readonly PanelZone[] = ['session', 'head', 'links', 'status', 'cost', 'next', 'details']
+const ZONES: readonly PanelZone[] = ['usage', 'session', 'head', 'links', 'status', 'cost', 'next', 'details']
 // Drawn docked only.
 const DOCK_ONLY = new Set<PanelBlock['type']>(['legend'])
 // Width of the bars of an items block (orchestrator / agents split).
 const BAR_CELLS = 10
-// Hidden while a contribution fills the zone `head` (the task is shown there).
+// Hidden while a contribution fills the zone `head` (the task is shown there), or the zone `status` (its phases).
 const TASK_LABELS = new Set(['task', 'file'])
+const PHASE_LABELS = new Set(['phase', 'pass'])
+// Room between the label column and the values; the column takes a third of the width at most.
+const LABEL_GAP = 2
 
 /**
  * Display options (userConfig of plugin.json, defaults filled in by the engine): folder, branch, model, the labels
@@ -58,12 +61,12 @@ export type Display = {
   quotaWarnPct: number
   quotaAlertPct: number
 }
-// Hidden by default: of no use to read, or already shown elsewhere (phase / pass: on the phases of task-status).
+// Hidden by default: of no use to read.
 const DISPLAY: Display = {
   showFolder: true,
   showBranch: true,
   showModel: true,
-  hiddenLabels: new Set(['subject', 'phase', 'pass']),
+  hiddenLabels: new Set(['subject']),
   showUsage: true,
   ctxWarnK: 100,
   ctxAlertK: 200,
@@ -296,12 +299,14 @@ export const register: Register = (on, options) => {
     const pushed = await read($, sections)
     const context = ((await $.state.get(CONTEXT as never)) as { value?: Context }).value ?? {}
     const home = await $.env.get('HOME')
-    const hasHead = pushed.some(one => one.zone === 'head' && one.blocks.length > 0)
+    const fills = (zone: PanelZone) => pushed.some(one => one.zone === zone && one.blocks.length > 0)
     const info = await read($, base)
     const usage = await read($, usageAtom)
     const now = await $.clock.now().catch(() => Date.now())
-    const all = sortSections([baseSection(info, context, home, hasHead, display, usage, now), ...pushed])
-    const draw = (block: PanelBlock) => drawBlock(ui, block, isInline, width)
+    const shown = { hasHead: fills('head'), hasStatus: fills('status') }
+    const all = sortSections([usageSection(info, display, usage, now), baseSection(info, context, home, shown, display), ...pushed])
+    const column = labelColumn(all.flatMap(one => (isInline ? (one.inline?.blocks ?? []) : one.blocks)), width)
+    const draw = (block: PanelBlock) => drawBlock(ui, block, isInline, width, column)
 
     if (isInline) {
       const blocksOf = (zone: PanelInlineZone) =>
@@ -336,47 +341,53 @@ export const register: Register = (on, options) => {
   })
 }
 
+/** Hidden by the content of the pane: task / file when the task is in `head`, phase / pass when its phases are in `status`. */
+export type Shown = { hasHead?: boolean; hasStatus?: boolean }
+
+/** Label as drawn: its first letter in capital (`project` -> `Project`). */
+export function labelText(key: string): string {
+  return key.charAt(0).toUpperCase() + key.slice(1)
+}
+
 /**
- * Zone `session`: session title, folder and branch, then Model, Context, 5h and 7d rows, labels valid now (without task / file when `hasHead`: a
- * contribution shows the task); nothing for what is unknown or hidden by the options.
+ * Zone `usage`: Model, then Context, 5h and 7d (`showUsage`), one row each; nothing for what is unknown or hidden.
+ * Docked only: the row above the prompt is drawn apart (inlineRow).
  */
-export function baseSection(
-  info: PanelBase,
-  context: Context,
-  home?: string,
-  hasHead = false,
-  options: Display = DISPLAY,
-  usage?: PanelUsage,
-  now = 0,
-): PanelSection {
-  const cwd = home && info.cwd.startsWith(home) ? `~${info.cwd.slice(home.length)}` : info.cwd
-  const short = (value: string) => (home && value.startsWith(`${home}/`) ? `~${value.slice(home.length)}` : value)
-  const isShown = (key: string) => !options.hiddenLabels.has(key) && !(hasHead && TASK_LABELS.has(key))
+export function usageSection(info: PanelBase, options: Display = DISPLAY, usage?: PanelUsage, now = 0): PanelSection {
+  // Model first: it sets the context window and spends the quotas below it.
+  const rows: PanelRow[] = options.showModel && info.model ? [{ text: 'Model', tone: 'dim', value: modelText(info), valueTone: 'default' }] : []
+  for (const row of options.showUsage && usage ? usageRows(usage, now, options) : []) {
+    const [first, ...rest] = row.segments
+    if (!first) continue
+    // the leading space of a hint / countdown is dropped (a note has its own gap), the padding of a percent kept
+    rows.push({ text: row.label, tone: 'dim', value: first.text.trimEnd(), valueTone: first.tone ?? 'default', notes: rest.map(seg => ({ text: seg.text.trim(), tone: seg.tone ?? 'default' })) })
+  }
+  return { id: 'side-panel-usage', zone: 'usage', order: 0, blocks: rows.length ? [{ type: 'rows', rows }] : [] }
+}
+
+/**
+ * Zone `session`: session title, then one row per label valid now (capitalized, sorted), Path and Branch; nothing for
+ * what is unknown or hidden by the options or by the content of the pane (`shown`).
+ */
+export function baseSection(info: PanelBase, context: Context, home?: string, shown: Shown = {}, options: Display = DISPLAY): PanelSection {
+  const short = (value: string) => (home && (value === home || value.startsWith(`${home}/`)) ? `~${value.slice(home.length)}` : value)
+  const isShown = (key: string) =>
+    !options.hiddenLabels.has(key) && !(shown.hasHead && TASK_LABELS.has(key)) && !(shown.hasStatus && PHASE_LABELS.has(key))
   const labels = Object.entries(context.labels ?? {}).filter(([key]) => isShown(key)).sort()
-  const meta = [options.showFolder && cwd, options.showBranch && info.branch].filter((one): one is string => Boolean(one))
+  const rows: PanelRow[] = labels.map(([key, value]) => ({ text: labelText(key), tone: 'dim', value: short(value), valueTone: 'default' }))
+  if (options.showFolder && info.cwd) rows.push({ text: 'Path', tone: 'dim', value: short(info.cwd), valueTone: 'default' })
+  if (options.showBranch && info.branch) rows.push({ text: 'Branch', tone: 'dim', value: info.branch, valueTone: 'default' })
   const blocks: PanelBlock[] = []
   if (context.title) blocks.push({ type: 'heading', text: context.title })
-  if (meta.length) blocks.push({ type: 'meta', items: meta })
-  // Model row first: it sets the context window and spends the quotas below it.
-  const model: { label: string; segments: Seg[] }[] = options.showModel && info.model ? [{ label: 'Model', segments: [{ text: modelText(info) }] }] : []
-  {
-    const rows = [...model, ...(options.showUsage && usage ? usageRows(usage, now, options) : [])]
-    if (rows.length) {
-      blocks.push({
-        type: 'items',
-        // Labels padded to one width: the values of Model, Context, 5h and 7d start in one column
-        items: rows.map(row => ({
-          text: row.label.padEnd(Math.max(...rows.map(one => one.label.length))),
-          tone: 'dim',
-          // the leading space of a hint / countdown is dropped (notes have their own gap), the padding of a percent kept
-          notes: row.segments.map((seg, at) => ({ text: at === 0 ? seg.text.trimEnd() : seg.text.trim(), tone: seg.tone ?? 'default' })),
-        })),
-      })
-    }
-  }
-  if (labels.length) blocks.push({ type: 'rows', rows: labels.map(([key, value]) => ({ text: key, tone: 'dim', value: short(value) })) })
+  if (rows.length) blocks.push({ type: 'rows', rows })
   // Nothing inline: a session without a task shows nothing above the prompt.
   return { id: 'session', zone: 'session', order: 0, blocks }
+}
+
+/** Cells of the label column shared by every row of the pane (gap included): the widest label, a third of the width at most. */
+export function labelColumn(blocks: PanelBlock[], width: number): number {
+  const widest = Math.max(0, ...blocks.flatMap(block => (block.type === 'rows' ? block.rows.map(row => cells(row.text)) : [])))
+  return Math.min(widest, Math.floor(width / 3)) + LABEL_GAP
 }
 
 type Seg = { text: string; tone?: PanelTone; isBold?: boolean }
@@ -452,7 +463,7 @@ function textProps(text: PanelText): Record<string, unknown> {
   return { color: COLORS[tone], dimColor: tone === 'dim' || undefined, bold: text.isBold || undefined }
 }
 
-function drawBlock(ui: Ui, block: PanelBlock, isInline: boolean, width: number): RenderElement {
+function drawBlock(ui: Ui, block: PanelBlock, isInline: boolean, width: number, column: number): RenderElement {
   const { Box, Text, Link } = ui
   switch (block.type) {
     case 'heading':
@@ -535,12 +546,20 @@ function drawBlock(ui: Ui, block: PanelBlock, isInline: boolean, width: number):
     case 'rows':
       return (
         <Box flexDirection="column">
-          {block.rows.map(row => (
-            <Box flexDirection="row" justifyContent="space-between" columnGap={2}>
-              <Text {...textProps(row)}>{row.text}</Text>
-              <Text {...textProps({ ...row, text: row.value })} wrap="truncate-start">{row.value}</Text>
-            </Box>
-          ))}
+          {block.rows.map(row => {
+            const value = { text: row.value, tone: row.valueTone ?? row.tone, isBold: row.isBold }
+            return (
+              <Box flexDirection="row">
+                <Box width={column} flexShrink={0}>
+                  <Text {...textProps(row)} wrap="truncate-end">{row.text}</Text>
+                </Box>
+                <Box flexDirection="row" columnGap={1} flexShrink={1}>
+                  {row.href ? <Link href={row.href} label={row.value} /> : <Text {...textProps(value)} wrap="truncate-start">{row.value}</Text>}
+                  {(row.notes ?? []).map(note => <Text {...textProps(note)}>{note.text}</Text>)}
+                </Box>
+              </Box>
+            )
+          })}
         </Box>
       )
     case 'callout': {

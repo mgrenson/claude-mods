@@ -17,6 +17,12 @@ export type PanelSegment = { value: number; tone: PanelTone }
 export type PanelItem = PanelText & { icon?: string; notes?: PanelText[]; value?: string; bar?: PanelSegment[] }
 
 /**
+ * A row `label  value`: `text` is the label (its tone and weight), `value` is drawn in `valueTone` (else the tone of
+ * the row), as a link when `href` is set, then its `notes` (a countdown, a hint).
+ */
+export type PanelRow = PanelText & { value: string; valueTone?: PanelTone; href?: string; notes?: PanelText[] }
+
+/**
  * A block of a section: data only, drawn by side-panel. In the inline placement (above the prompt)
  * items, links and pills are drawn on one wrapping row.
  */
@@ -35,18 +41,18 @@ export type PanelBlock =
   | { type: 'items'; items: PanelItem[]; leaders?: boolean; barScale?: 'same' | 'amount' }
   /** Docked only: text on the left (a total), colored keys on the right (`■ orchestrator ■ agents`). */
   | { type: 'legend'; text?: string; keys: PanelText[] }
-  /** Label on the left, value on the right (totals). */
-  | { type: 'rows'; rows: (PanelText & { value: string })[] }
+  /** One info per row: the label in the label column shared by the whole pane, the value after it. */
+  | { type: 'rows'; rows: PanelRow[] }
   /** Framed text (next action). */
   | { type: 'callout'; title: string; text: string; tone?: PanelTone }
   | ({ type: 'text' } & PanelText)
 
 /**
  * Zones of the docked pane, in this order; side-panel fixes the layout, a plugin only picks its zone.
- * `session`: base section of side-panel; `head`: title, meta; `links`; `status`: pills, progress, phases;
+ * `usage` and `session`: base sections of side-panel (model, context, quotas; title, labels, path); `head`: title, meta; `links`; `status`: pills, progress, phases;
  * `cost`; `next`: next action; `details`. An unknown zone goes at the end.
  */
-export type PanelZone = 'session' | 'head' | 'links' | 'status' | 'cost' | 'next' | 'details'
+export type PanelZone = 'usage' | 'session' | 'head' | 'links' | 'status' | 'cost' | 'next' | 'details'
 
 /**
  * Zones above the prompt (inline placement): `top` (rows of their own: phases), `line` (one wrapping row shared by

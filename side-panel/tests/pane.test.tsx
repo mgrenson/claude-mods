@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 
-import { baseSection, byZone, modelText, contextSegments, duration, edit, fromOptions, inlineRow, quotaSegments, sortSections, toUsage, upsert } from '../hooks/register'
+import { baseSection, byZone, modelText, contextSegments, duration, edit, fromOptions, inlineRow, labelColumn, labelText, quotaSegments, sortSections, toUsage, upsert, usageSection } from '../hooks/register'
 import type { PanelSection, PanelUsage } from '../types'
 
 const PANE = {
@@ -121,11 +121,15 @@ test('the pane opens in every session with the base section', async ($, on) => {
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
     expect((await ui.find({ type: 'Text', text: /composants usage$/ }))?.text).toBe('outils : composants usage')
-    expect((await ui.find({ type: 'Text', text: /main/ }))?.text).toBe('~/dev/shared · main')
+    expect((await ui.find({ type: 'Text', text: /^~\/dev\/shared$/ }))?.text).toBe('~/dev/shared')
+    expect((await ui.find({ type: 'Text', text: /^Branch$/ }))?.text).toBe('Branch')
+    expect((await ui.find({ type: 'Text', text: /^main$/ }))?.text).toBe('main')
     expect((await ui.find({ type: 'Text', text: /^Opus/ }))?.text).toBe('Opus 5.5')
     expect((await ui.find({ type: 'Text', text: /plan.md/ }))?.text).toBe('~/dev/shared/plan.md')
-    expect((await ui.find({ type: 'Text', text: /^task$/ }))?.text).toBe('task')
-    for (const hidden of [/^subject$/, /^phase$/, /^pass$/]) expect(await ui.find({ type: 'Text', text: hidden })).toBeUndefined()
+    expect((await ui.find({ type: 'Text', text: /^Task$/ }))?.text).toBe('Task')
+    // No phases in the pane: the labels phase and pass are shown
+    expect((await ui.find({ type: 'Text', text: /^Phase$/ }))?.text).toBe('Phase')
+    expect(await ui.find({ type: 'Text', text: /^Subject$/ })).toBeUndefined()
     await ui.unmount()
   }
 })
@@ -135,7 +139,8 @@ test('without session-labels nor git, the base section keeps what is known', asy
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await settled()
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect((await ui.find({ type: 'Text', text: /shared/ }))?.text).toBe('~/dev/shared')
+  expect((await ui.find({ type: 'Text', text: /^~\/dev\/shared$/ }))?.text).toBe('~/dev/shared')
+  expect(await ui.find({ type: 'Text', text: /^Branch$/ })).toBeUndefined()
   expect((await ui.find({ type: 'Text', text: /^Opus/ }))?.text).toBe('Opus 5.5')
   await ui.unmount()
 })
@@ -179,13 +184,12 @@ test('docked, the zones are drawn in order with their blocks', async ($, on) => 
     expect((await ui.find({ type: 'Text', text: /Review$/ }))?.text).toBe('✗ Review')
     expect((await ui.find({ type: 'Text', text: /Your turn/ }))?.text).toBe('  Your turn')
     expect((await ui.find({ type: 'Text', text: /5.20/ }))?.text).toBe('≈ 5.20 €')
-    // The task is in the zone head: its labels task / file are not repeated in the base section.
-    expect(await ui.find({ type: 'Text', text: /^task$/ })).toBeUndefined()
-    expect(await ui.find({ type: 'Text', text: /plan.md/ })).toBeUndefined()
-    expect((await ui.find({ type: 'Text', text: /^project$/ }))?.text).toBe('project')
+    // The task is in the zone head, its phases in the zone status: labels task / file / phase / pass not repeated.
+    for (const hidden of [/^Task$/, /plan.md/, /^Phase$/, /^Pass$/]) expect(await ui.find({ type: 'Text', text: hidden })).toBeUndefined()
+    expect((await ui.find({ type: 'Text', text: /^Project$/ }))?.text).toBe('Project')
     expect((await ui.find({ type: 'Text', text: /^22.84/ }))?.text).toBe('22.84 $')
     expect((await ui.find({ type: 'Text', text: /^agents$/ }))?.text).toBe('agents')
-    // One rule between two zones (session, head, status, cost, next, somewhere), across the width
+    // One rule between two zones (session, head, status, cost, next, somewhere; usage empty: no base read), across the width
     expect((await ui.findAll({ type: 'Text', text: /^─{60}$/ })).length).toBe(5)
     await ui.unmount()
   }
@@ -280,23 +284,36 @@ test('sections are grouped by zone, in order', () => {
 
 test('options: folder, branch, model and labels shown or hidden', () => {
   const info = { cwd: '/home/odoo/dev/shared', branch: 'main', model: 'opus' }
-  const rows = (section: PanelSection) => (section.blocks.find(one => one.type === 'rows') as { rows: { text: string }[] } | undefined)?.rows.map(row => row.text)
-  const meta = (section: PanelSection) => (section.blocks.find(one => one.type === 'meta') as { items: string[] } | undefined)?.items
-  const model = (section: PanelSection) => {
-    const first = (section.blocks.find(one => one.type === 'items') as { items: { text: string; notes: { text: string }[] }[] } | undefined)?.items[0]
-    return first?.text.trim() === 'Model' ? [first.text.trim(), first.notes[0]!.text] : undefined
-  }
+  const rows = (section: PanelSection) =>
+    (section.blocks.find(one => one.type === 'rows') as { rows: { text: string; value: string }[] } | undefined)?.rows.map(row => `${row.text}=${row.value}`)
+  const model = (section: PanelSection) => rows(section)?.find(row => row.startsWith('Model='))
   const plain = baseSection(info, CONTEXT, '/home/odoo')
-  expect(meta(plain)).toEqual(['~/dev/shared', 'main'])
-  expect(model(plain)).toEqual(['Model', 'opus'])
-  expect(rows(plain)).toEqual(['file', 'project', 'task'])
-  const options = fromOptions({ showFolder: false, showModel: false, showLabelSubject: true, showLabelProject: false, showLabelOther: 'x' })
-  const set = baseSection(info, { ...CONTEXT, labels: { ...CONTEXT.labels, client: 'acme' } }, '/home/odoo', false, options)
-  expect(meta(set)).toEqual(['main'])
-  expect(model(set)).toBeUndefined()
+  expect(rows(plain)).toEqual(['File=~/dev/shared/plan.md', 'Pass=2', 'Phase=implementation', 'Project=shared/composants', 'Task=shared/composants-usage', 'Path=~/dev/shared', 'Branch=main'])
+  expect(model(usageSection(info))).toBe('Model=opus')
+  const options = fromOptions({ showFolder: false, showModel: false, showLabelSubject: true, showLabelProject: false, showLabelPhase: false, showLabelOther: 'x' })
+  const set = baseSection(info, { ...CONTEXT, labels: { ...CONTEXT.labels, client: 'acme' } }, '/home/odoo', {}, options)
   // A label without an option (client) is shown.
-  expect(rows(set)).toEqual(['client', 'file', 'subject', 'task'])
-  expect(meta(baseSection(info, {}, '/home/odoo', false, fromOptions({ showFolder: false, showBranch: false, showModel: false })))).toBeUndefined()
+  expect(rows(set)).toEqual(['Client=acme', 'File=~/dev/shared/plan.md', 'Pass=2', 'Subject=composants usage', 'Task=shared/composants-usage', 'Branch=main'])
+  expect(usageSection(info, options).blocks).toEqual([])
+  expect(baseSection(info, {}, '/home/odoo', {}, fromOptions({ showFolder: false, showBranch: false })).blocks).toEqual([])
+})
+
+test('the task and its phases shown by other plugins hide their labels', () => {
+  const info = { cwd: '/home/odoo', branch: '', model: '' }
+  const keys = (shown: { hasHead?: boolean; hasStatus?: boolean }) =>
+    (baseSection(info, CONTEXT, '/home/odoo', shown).blocks[1] as { rows: { text: string }[] }).rows.map(row => row.text)
+  expect(keys({})).toEqual(['File', 'Pass', 'Phase', 'Project', 'Task', 'Path'])
+  expect(keys({ hasHead: true })).toEqual(['Pass', 'Phase', 'Project', 'Path'])
+  expect(keys({ hasStatus: true })).toEqual(['File', 'Project', 'Task', 'Path'])
+  expect(keys({ hasHead: true, hasStatus: true })).toEqual(['Project', 'Path'])
+  expect(labelText('project')).toBe('Project')
+})
+
+test('one label column for the whole pane: the widest label, a third of the width at most', () => {
+  const rows = (...labels: string[]) => ({ type: 'rows' as const, rows: labels.map(text => ({ text, value: 'x' })) })
+  expect(labelColumn([rows('Model', 'Context'), { type: 'text', text: 'a much longer text' }, rows('Branch')], 60)).toBe(9)
+  expect(labelColumn([rows('A label longer than a third of the width')], 30)).toBe(12)
+  expect(labelColumn([], 60)).toBe(2)
 })
 
 const D = fromOptions(undefined)
@@ -358,27 +375,25 @@ test('quota thresholds and durations', () => {
   expect(duration(-5000)).toBe('0min')
 })
 
-test('docked, the base section gets Model, Context, 5h and 7d rows after the folder line; showUsage off keeps Model alone', () => {
+test('docked, the zone usage gets Model, Context, 5h and 7d rows; showUsage off keeps Model alone', () => {
   const full = toUsage(USAGE as never)
-  const section = baseSection(INFO, CONTEXT, '/home/odoo', false, D, full, NOW)
-  expect(section.blocks.map(one => one.type)).toEqual(['heading', 'meta', 'items', 'rows'])
-  const items = section.blocks[2] as { items: { text: string; notes: { text: string; tone: string }[] }[] }
-  expect(items.items.map(one => one.text)).toEqual(['Model  ', 'Context', '5h     ', '7d     '])
-  expect(items.items[0]!.notes).toEqual([{ text: 'Opus 5.5', tone: 'default' }])
-  expect(items.items[1]!.notes).toEqual([{ text: '12%', tone: 'warning' }, { text: '123k/1000k', tone: 'warning' }, { text: '! consider /compact', tone: 'warning' }])
-  expect(items.items[2]!.notes).toEqual([{ text: '16%', tone: 'success' }, { text: 'reset 3h10', tone: 'dim' }])
+  type Rows = { rows: { text: string; value: string; valueTone?: string; notes?: { text: string; tone: string }[] }[] }
+  const rowsOf = (section: PanelSection) => (section.blocks[0] as Rows).rows
+  const section = usageSection(INFO, D, full, NOW)
+  expect(section).toMatchObject({ zone: 'usage', order: 0 })
+  const rows = rowsOf(section)
+  expect(rows.map(one => one.text)).toEqual(['Model', 'Context', '5h', '7d'])
+  expect(rows[0]).toEqual({ text: 'Model', tone: 'dim', value: 'Opus 5.5', valueTone: 'default' })
+  expect(rows[1]).toMatchObject({ value: '12%', valueTone: 'warning', notes: [{ text: '123k/1000k', tone: 'warning' }, { text: '! consider /compact', tone: 'warning' }] })
+  expect(rows[2]).toMatchObject({ value: '16%', valueTone: 'success', notes: [{ text: 'reset 3h10', tone: 'dim' }] })
   // A 1-digit percent is right-aligned under a 2-digit one, so the countdowns line up
   const mixed = { ...full, limits: [{ ...full.limits[0]!, percent: 7 }, full.limits[1]!] }
-  const quotas = (baseSection(INFO, CONTEXT, '/home/odoo', false, D, mixed, NOW).blocks[2] as typeof items).items.slice(2)
-  expect(quotas.map(one => one.notes[0]!.text)).toEqual([' 7%', '17%'])
-  // The context percent is padded to the same column
-  expect((baseSection(INFO, CONTEXT, '/home/odoo', false, D, mixed, NOW).blocks[2] as typeof items).items[1]!.notes[0]!.text).toBe('12%')
-  const low = { ...full, percent: 5 }
-  expect((baseSection(INFO, CONTEXT, '/home/odoo', false, D, low, NOW).blocks[2] as typeof items).items[1]!.notes[0]!.text).toBe(' 5%')
-  const off = baseSection(INFO, CONTEXT, '/home/odoo', false, fromOptions({ showUsage: false }), full, NOW)
-  expect(off.blocks.map(one => one.type)).toEqual(['heading', 'meta', 'items', 'rows'])
-  expect((off.blocks[2] as typeof items).items.map(one => one.text)).toEqual(['Model'])
-  expect((baseSection(INFO, CONTEXT, '/home/odoo', false, D, usageOf(), NOW).blocks[2] as typeof items).items.map(one => one.text)).toEqual(['Model'])
+  expect(rowsOf(usageSection(INFO, D, mixed, NOW)).map(one => one.value)).toEqual(['Opus 5.5', '12%', ' 7%', '17%'])
+  expect(rowsOf(usageSection(INFO, D, { ...full, percent: 5 }, NOW))[1]!.value).toBe(' 5%')
+  expect(rowsOf(usageSection(INFO, fromOptions({ showUsage: false }), full, NOW)).map(one => one.text)).toEqual(['Model'])
+  expect(rowsOf(usageSection(INFO, D, usageOf(), NOW)).map(one => one.text)).toEqual(['Model'])
+  // Title then rows in the zone session
+  expect(baseSection(INFO, CONTEXT, '/home/odoo').blocks.map(one => one.type)).toEqual(['heading', 'rows'])
 })
 
 test('docked pane shows the usage rows', async ($, on) => {
