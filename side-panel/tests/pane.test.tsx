@@ -251,7 +251,7 @@ test('inline, the usage row comes first, then the blocks of their inline zone', 
   const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, placement: 'inline' }, surface: 'terminal' })
   const texts = (await ui.findAll({ type: 'Text', text: /./ })).map(one => one.text)
   expect(ticks).toContain(60_000) // the countdowns move every minute
-  expect(texts.join('')).toContain('~/dev/shared | Opus 5.5 | [######....] 123k/1000k (12%) ! consider /compact | 5h 16% reset 3h10 | 7d 17% reset 5d5h')
+  expect(texts.join('')).toContain('~/dev/shared | Opus 5.5 | ctx 12% 123k/1000k ! consider /compact | 5h 16% reset 3h10 | 7d 17% reset 5d5h')
   expect(texts.slice(texts.indexOf('7d ') + 3)).toEqual(['✗ Review', ' KO ', '6/9', '≈ 5.20 €', 'Next: Fix the review comments'])
   await ui.unmount()
 })
@@ -325,8 +325,8 @@ test('the usage of the engine becomes tokens in context, window and quota window
 
 test('inline row: full, without quotas, without context', () => {
   const full = toUsage(USAGE as never)
-  expect(line(inlineRow(INFO, '/home/odoo', full, NOW, D))).toBe('~/dev/shared | Opus 5.5 | [######....] 123k/1000k (12%) ! consider /compact | 5h 16% reset 3h10 | 7d 17% reset 5d5h')
-  expect(line(inlineRow(INFO, '/home/odoo', usageOf(10_000), NOW, D))).toBe('~/dev/shared | Opus 5.5 | [..........] 10k/1000k (12%)')
+  expect(line(inlineRow(INFO, '/home/odoo', full, NOW, D))).toBe('~/dev/shared | Opus 5.5 | ctx 12% 123k/1000k ! consider /compact | 5h 16% reset 3h10 | 7d 17% reset 5d5h')
+  expect(line(inlineRow(INFO, '/home/odoo', usageOf(10_000), NOW, D))).toBe('~/dev/shared | Opus 5.5 | ctx 12% 10k/1000k')
   expect(line(inlineRow(INFO, '/home/odoo', usageOf(undefined, full.limits), NOW, D))).toBe('~/dev/shared | Opus 5.5 | 5h 16% reset 3h10 | 7d 17% reset 5d5h')
   expect(line(inlineRow(INFO, '/home/odoo', usageOf(), NOW, D))).toBe('~/dev/shared | Opus 5.5')
   const [folder, sep] = inlineRow(INFO, '/home/odoo', full, NOW, D)
@@ -334,15 +334,15 @@ test('inline row: full, without quotas, without context', () => {
   expect(sep).toEqual({ text: ' | ', tone: 'dim' })
 })
 
-test('context thresholds: colors, hints and bar', () => {
+test('context thresholds: colors and hints', () => {
   const at = (tokens: number) => contextSegments(usageOf(tokens), D)
-  expect(at(99_999)).toEqual([{ text: '[####......] 99k/1000k (12%)', tone: 'success' }])
-  expect(at(100_000)).toEqual([{ text: '[#####.....] 100k/1000k (12%)', tone: 'warning' }, { text: ' ! consider /compact', tone: 'warning' }])
-  expect(at(200_000)).toEqual([{ text: '[##########] 200k/1000k (12%)', tone: 'error' }, { text: ' !! /clear or /compact', tone: 'error' }])
-  expect(at(900_000)[0]!.text).toBe('[##########] 900k/1000k (12%)')
+  expect(at(99_999)).toEqual([{ text: '12%', tone: 'success' }, { text: ' 99k/1000k', tone: 'success' }])
+  expect(at(100_000)).toEqual([{ text: '12%', tone: 'warning' }, { text: ' 100k/1000k', tone: 'warning' }, { text: ' ! consider /compact', tone: 'warning' }])
+  expect(at(200_000)).toEqual([{ text: '12%', tone: 'error' }, { text: ' 200k/1000k', tone: 'error' }, { text: ' !! /clear or /compact', tone: 'error' }])
+  expect(at(900_000)[1]!.text).toBe(' 900k/1000k')
   const custom = fromOptions({ ctxWarnK: 10, ctxAlertK: 20 })
-  expect(contextSegments(usageOf(15_000), custom)[1]).toEqual({ text: ' ! consider /compact', tone: 'warning' })
-  expect(contextSegments({ tokens: 5000, limits: [] }, D)).toEqual([{ text: '[..........] 5k', tone: 'success' }])
+  expect(contextSegments(usageOf(15_000), custom)[2]).toEqual({ text: ' ! consider /compact', tone: 'warning' })
+  expect(contextSegments({ tokens: 5000, limits: [] }, D)).toEqual([{ text: '5k', tone: 'success' }])
 })
 
 test('quota thresholds and durations', () => {
@@ -365,12 +365,16 @@ test('docked, the base section gets Model, Context, 5h and 7d rows after the fol
   const items = section.blocks[2] as { items: { text: string; notes: { text: string; tone: string }[] }[] }
   expect(items.items.map(one => one.text)).toEqual(['Model  ', 'Context', '5h     ', '7d     '])
   expect(items.items[0]!.notes).toEqual([{ text: 'Opus 5.5', tone: 'default' }])
-  expect(items.items[1]!.notes).toEqual([{ text: '[######....] 123k/1000k (12%)', tone: 'warning' }, { text: '! consider /compact', tone: 'warning' }])
+  expect(items.items[1]!.notes).toEqual([{ text: '12%', tone: 'warning' }, { text: '123k/1000k', tone: 'warning' }, { text: '! consider /compact', tone: 'warning' }])
   expect(items.items[2]!.notes).toEqual([{ text: '16%', tone: 'success' }, { text: 'reset 3h10', tone: 'dim' }])
   // A 1-digit percent is right-aligned under a 2-digit one, so the countdowns line up
   const mixed = { ...full, limits: [{ ...full.limits[0]!, percent: 7 }, full.limits[1]!] }
   const quotas = (baseSection(INFO, CONTEXT, '/home/odoo', false, D, mixed, NOW).blocks[2] as typeof items).items.slice(2)
   expect(quotas.map(one => one.notes[0]!.text)).toEqual([' 7%', '17%'])
+  // The context percent is padded to the same column
+  expect((baseSection(INFO, CONTEXT, '/home/odoo', false, D, mixed, NOW).blocks[2] as typeof items).items[1]!.notes[0]!.text).toBe('12%')
+  const low = { ...full, percent: 5 }
+  expect((baseSection(INFO, CONTEXT, '/home/odoo', false, D, low, NOW).blocks[2] as typeof items).items[1]!.notes[0]!.text).toBe(' 5%')
   const off = baseSection(INFO, CONTEXT, '/home/odoo', false, fromOptions({ showUsage: false }), full, NOW)
   expect(off.blocks.map(one => one.type)).toEqual(['heading', 'meta', 'items', 'rows'])
   expect((off.blocks[2] as typeof items).items.map(one => one.text)).toEqual(['Model'])

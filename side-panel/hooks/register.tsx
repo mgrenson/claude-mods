@@ -383,7 +383,6 @@ type Seg = { text: string; tone?: PanelTone; isBold?: boolean }
 
 const SEP: Seg = { text: ' | ', tone: 'dim' }
 const QUOTAS: Record<PanelLimit['kind'], string> = { five_hour: '5h', seven_day: '7d' }
-const BAR_USAGE = 10
 
 /** `<d>d<h>h` from a day, `<h>h<mm>` from an hour, else `<m>min`. */
 export function duration(ms: number): string {
@@ -393,27 +392,28 @@ export function duration(ms: number): string {
   return `${Math.floor(s / 60)}min`
 }
 
-/** Context part: bar relative to the alert threshold, tokens, window, percent, hint; none when the tokens are unknown. */
-export function contextSegments(usage: PanelUsage, options: Display): Seg[] {
+/** Context part: percent of the window (padded to `width`), tokens and window, hint; none when the tokens are unknown. */
+export function contextSegments(usage: PanelUsage, options: Display, width = 0): Seg[] {
   if (usage.tokens === undefined) return []
   const warn = options.ctxWarnK * 1000
   const alert = options.ctxAlertK * 1000
   const tone: PanelTone = usage.tokens >= alert ? 'error' : usage.tokens >= warn ? 'warning' : 'success'
   const hint = tone === 'error' ? ' !! /clear or /compact' : tone === 'warning' ? ' ! consider /compact' : ''
-  const filled = Math.min(BAR_USAGE, Math.floor((usage.tokens * BAR_USAGE) / alert))
-  const bar = '#'.repeat(filled) + '.'.repeat(BAR_USAGE - filled)
   const size = usage.window ? `/${Math.floor(usage.window / 1000)}k` : ''
-  const percent = usage.percent === undefined ? '' : ` (${Math.floor(usage.percent)}%)`
-  const segments: Seg[] = [{ text: `[${bar}] ${Math.floor(usage.tokens / 1000)}k${size}${percent}`, tone }]
+  const tokens = `${Math.floor(usage.tokens / 1000)}k${size}`
+  const segments: Seg[] =
+    usage.percent === undefined ? [{ text: tokens, tone }] : [{ text: percentText(usage.percent).padStart(width), tone }, { text: ` ${tokens}`, tone }]
   if (hint) segments.push({ text: hint, tone })
   return segments
 }
+
+const percentText = (value: number) => `${Math.floor(value)}%`
 
 /** Quota part: `<pct>%` colored by the thresholds, then the dim countdown to the reset. */
 export function quotaSegments(limit: PanelLimit, now: number, options: Display, width = 0): Seg[] {
   const percent = Math.floor(limit.percent)
   const tone: PanelTone = percent < options.quotaWarnPct ? 'success' : percent < options.quotaAlertPct ? 'warning' : 'error'
-  const segments: Seg[] = [{ text: `${percent}%`.padStart(width), tone }]
+  const segments: Seg[] = [{ text: percentText(limit.percent).padStart(width), tone }]
   if (limit.resetsAt !== undefined) segments.push({ text: ` reset ${duration(limit.resetsAt - now)}`, tone: 'dim' })
   return segments
 }
@@ -421,10 +421,11 @@ export function quotaSegments(limit: PanelLimit, now: number, options: Display, 
 /** Rows `Context`, `5h`, `7d`: the ones known now. */
 function usageRows(usage: PanelUsage, now: number, options: Display): { label: string; segments: Seg[] }[] {
   const rows: { label: string; segments: Seg[] }[] = []
-  const context = contextSegments(usage, options)
+  // Percents right-aligned in one column, context included, so what follows them lines up (`7%` under `16%`)
+  const percents = [...(usage.tokens === undefined || usage.percent === undefined ? [] : [usage.percent]), ...usage.limits.map(limit => limit.percent)]
+  const width = Math.max(0, ...percents.map(value => percentText(value).length))
+  const context = contextSegments(usage, options, width)
   if (context.length) rows.push({ label: 'Context', segments: context })
-  // Percents right-aligned so the countdowns line up (`7%` under `16%`)
-  const width = Math.max(0, ...usage.limits.map(limit => `${Math.floor(limit.percent)}%`.length))
   for (const limit of usage.limits) rows.push({ label: QUOTAS[limit.kind], segments: quotaSegments(limit, now, options, width) })
   return rows
 }
@@ -439,7 +440,7 @@ export function inlineRow(info: PanelBase, home: string | undefined, usage: Pane
   if (options.showFolder && cwd) parts.push([{ text: cwd, tone: 'active', isBold: true }])
   if (options.showModel && info.model) parts.push([{ text: modelText(info) }])
   const context = contextSegments(usage, options)
-  if (context.length) parts.push(context)
+  if (context.length) parts.push([{ text: 'ctx ' }, ...context])
   for (const limit of usage.limits) parts.push([{ text: `${QUOTAS[limit.kind]} ` }, ...quotaSegments(limit, now, options)])
   return parts.flatMap((part, at) => (at === 0 ? part : [SEP, ...part]))
 }
