@@ -577,7 +577,7 @@ function drawBlock(ui: Ui, block: PanelBlock, isInline: boolean, width: number, 
                 <Box width={column} flexShrink={0}>
                   <Text {...textProps(row)} wrap="truncate-end">{row.text}</Text>
                 </Box>
-                <Box flexDirection="row" columnGap={1} flexShrink={1}>
+                <Box flexDirection="row" columnGap={1} width={Math.max(1, width - column)} overflow="hidden">
                   {row.href ? <Link href={row.href} label={row.value} /> : <Text {...textProps(value)} wrap="truncate-start">{row.value}</Text>}
                   {(row.notes ?? []).map(note => <Text {...textProps(note)}>{note.text}</Text>)}
                 </Box>
