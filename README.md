@@ -82,6 +82,21 @@ Then:
 
 Each plugin has its own `README.md` (usage, options, CLI) and, for the larger ones, a `STRUCTURE.md` (internals).
 
+## Starting with existing sessions
+
+Your past sessions can be counted and attributed too, from their transcripts (`~/.claude/projects`):
+
+```bash
+collect-usage collect                     # counts the calls of every session, old ones included
+session-labels resolve --all              # preview of the labels the resolvers give them (session name, folder)
+session-labels resolve --all --apply      # writes them (backup of the base first)
+collect-usage report --unassigned         # sessions still without a project
+session-labels set project=... --session <id> --from start   # fix one by hand
+collect-usage --month --by project        # check
+```
+
+Claude Code deletes transcripts after 30 days: set `"cleanupPeriodDays": 365` in `~/.claude/settings.json` as soon as possible to keep more.
+
 ## Glossary
 
 - **session**: one Claude Code conversation (a `/clear` starts a new one)
