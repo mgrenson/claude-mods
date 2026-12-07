@@ -6,7 +6,7 @@ nothing. Without them, side-panel shows only the session section.
 
 | plugin | role in the pane | publishes (`$.state`) | zones filled |
 |---|---|---|---|
-| **side-panel** | layout (zones), block drawing, session section, `/panel` | `sections` (what was pushed), `base` (cwd, branch, model), `usage` (context, quotas 5h / 7d) | `session` |
+| **side-panel** | layout (zones), block drawing, session section, `/panel` | `sections` (what was pushed), `base` (cwd, branch, model id, name and effort), `usage` (context, quotas 5h / 7d) | `session` |
 | **session-labels** | session title and labels valid now | `now` = `{title, labels}` | none (read by side-panel) |
 | **task-status** | task of the session: title, phases (with cost and orchestrator / agents bar when collect-usage is there), pills, next, PR; `/task` | `pane` (`task_status.py pane --json`) | `head`, `links` (order 10), `status`, `next`, `details` |
 | **task-status-odoo-ps** | gives its `profiles/` folder to task-status (`$.taskStatus.profiles`, at each session start); no section | none | none |
@@ -101,7 +101,7 @@ Full screen, next to the chat (order fixed by side-panel, unknown zone last):
 
 | zone | content | who |
 |---|---|---|
-| `session` | session title, cwd, branch, model, Context / 5h / 7d lines (option `showUsage`), labels (per the `showLabel<Key>` options, by default without `subject`, `phase`, `pass`; without `task` / `file` when a section fills `head`) | side-panel |
+| `session` | session title, cwd, branch, model (name · effort), Context / 5h / 7d lines (option `showUsage`), labels (per the `showLabel<Key>` options, by default without `subject`, `phase`, `pass`; without `task` / `file` when a section fills `head`) | side-panel |
 | `head` | task title (only when the session has no title), `closed` (order 0); `#id · client · version · branch` (order 1) | task-status, session-labels-odoo |
 | `links` | odoo.com link (order 0), Local (1), PR and its state (5); PR link of task-status (10, only without gh-pr) | session-labels-odoo, -mgr, gh-pr, task-status |
 | `status` | pills (KO, waits outside phases) and `done/total`, progress bar, cost legend, phases with dotted leaders, `×N`, wait, orchestrator / agents bar and amount | task-status |

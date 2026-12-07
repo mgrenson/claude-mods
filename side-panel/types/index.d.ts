@@ -78,8 +78,12 @@ export type Panel = {
   remove: (args: { id: string }) => Promise<void>
 }
 
-/** What side-panel finds out itself for its base section. */
-export type PanelBase = { cwd: string; branch: string; model: string }
+/**
+ * What side-panel finds out itself for its base section: `model` is the id, `modelLabel` its name as /model shows it
+ * (absent for a model the engine has no name for), `effort` the level of the last main request (absent before it, or
+ * on a model without effort).
+ */
+export type PanelBase = { cwd: string; branch: string; model: string; modelLabel?: string; effort?: string }
 
 /** One quota window: percent used and when it resets (epoch ms). Internal to side-panel. */
 export type PanelLimit = { kind: 'five_hour' | 'seven_day'; percent: number; resetsAt?: number }

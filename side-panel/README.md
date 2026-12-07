@@ -11,7 +11,7 @@ Claude Code plugin (TypeScript module only): a pane beside the chat, opened in *
 
 ## What it shows
 
-- **base section** (zone `session`): session title, folder (`~` shortened), git branch, model (one line joined by ` · `), labels valid now (one row per label, sorted by key, key dim on the left; those the options leave shown; never `task` / `file` while a section fills the zone `head`); title and labels come from the `$.state` of session-labels (`{session-labels, now}`, read without a dependency: absent, they are not shown); branch / folder / model read at `session.start` and at each end of turn
+- **base section** (zone `session`): session title, folder (`~` shortened), git branch, model (one line joined by ` · `; the model by its name as /model shows it, else its id, then the effort of the last main request: `Opus 5.5 · high`, the effort known after the first answer), labels valid now (one row per label, sorted by key, key dim on the left; those the options leave shown; never `task` / `file` while a section fills the zone `head`); title and labels come from the `$.state` of session-labels (`{session-labels, now}`, read without a dependency: absent, they are not shown); branch / folder / model read at `session.start` and at each end of turn (the model name once per model, from a `summary` breakdown estimated locally), the effort at each main request (`turn.step`)
 - **usage** (option `showUsage`), from the engine (`$.session.usage()`: `context`, `rateLimits`), read at `session.start`, at each `session.measure` (pushed by the engine after each turn of the main thread) and end of turn, and every 60 s (a long turn moves the context; the reset countdowns are computed when drawn; no process run):
   - context: tokens in context now (`context.tokens`: input + cache creation + cache read of the last response), window size, percent when known, a 10-char bar (`#` / `.`, filled = tokens / `ctxAlertK`); green, yellow from `ctxWarnK` with ` ! consider /compact`, red from `ctxAlertK` with ` !! /clear or /compact`
   - quotas: `5h` then `7d` when the subscription reports them: `<pct>%` green below `quotaWarnPct`, yellow below `quotaAlertPct`, else red, then `reset <d>d<h>h` / `<h>h<mm>` / `<m>min`; no subscription: no quota; unknown context: no context part
@@ -26,7 +26,7 @@ What you see, docked, with task-status, gh-pr and collect-usage installed (zones
 
 ```
 Fix the recurring filter                       session   title of the session
-~/work/acme · main · claude-opus-5-5                     folder · branch · model
+~/work/acme · main · Opus 5.5 · high                     folder · branch · model · effort
 project   acme                                           labels valid now
 ──────────────────────────────────────────────
                                                head      task title (task-status): only when the session has no title
@@ -47,7 +47,7 @@ Total 2.00 €                                   cost      collect-usage
 The docked base section also gets the usage rows, after the folder line (illustration, 123k tokens of a 1000k window, thresholds 100k / 200k):
 
 ```
-~/work/acme · main · claude-opus-5-5
+~/work/acme · main · Opus 5.5 · high
 Context  [######....] 123k/1000k (12%)  ! consider /compact
 5h       16%  reset 3h10
 7d       17%  reset 5d5h

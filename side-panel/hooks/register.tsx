@@ -76,6 +76,7 @@ const LABEL_OPTION = /^showLabel([A-Z].*)$/
 let display: Display = DISPLAY
 let isClosedByPerson = false // closed by hand: reopened only by /panel
 let isTicking = false // the 60 s timer that moves the reset countdowns runs
+let lastEffort: string | undefined // last effort written by noteEffort: no state read per request
 const TICK_MS = 60_000
 
 /** Adds or replaces sections by id, one write at a time (sections pushed together are all kept). */
@@ -128,9 +129,40 @@ async function readBase($: EngineInterface): Promise<void> {
   } catch {
     branch = ''
   }
-  const value = { cwd, branch, model }
   const held = await read($, base)
-  if (JSON.stringify(held) !== JSON.stringify(value)) await update($, base, () => value)
+  const label = await modelLabel($, model, held)
+  // The effort is noted per request (noteEffort): kept as it stands when written.
+  const value: PanelBase = { cwd, branch, model, ...(label ? { modelLabel: label } : {}) }
+  const withEffort = (effort?: string) => (effort ? { ...value, effort } : value)
+  if (JSON.stringify(held) !== JSON.stringify(withEffort(held.effort))) await update($, base, now => withEffort(now.effort))
+}
+
+// Name of the model as /model shows it, read once per model: a summary breakdown is estimated locally, without request.
+async function modelLabel($: EngineInterface, model: string, held: PanelBase): Promise<string | undefined> {
+  if (held.model === model && held.modelLabel) return held.modelLabel
+  try {
+    const breakdown = (await $.session.usage({ breakdown: 'summary' })).context.breakdown
+    return breakdown?.model === model ? breakdown.modelLabel : undefined
+  } catch {
+    return undefined
+  }
+}
+
+// Effort of the last main request (a level, or a number as sent); written only when it changes.
+async function noteEffort($: EngineInterface, effort: string | number | undefined): Promise<void> {
+  const value = effort === undefined ? undefined : String(effort)
+  if (value === lastEffort) return
+  lastEffort = value
+  await update($, base, now => {
+    const { effort: _, ...rest } = now
+    return value === undefined ? rest : { ...rest, effort: value }
+  })
+}
+
+/** Model as shown: its name (else its id), then the effort of the last main request. */
+export function modelText(info: PanelBase): string {
+  const name = info.modelLabel || info.model
+  return name && info.effort ? `${name} · ${info.effort}` : name
 }
 
 /** Usage as kept in the state: tokens in context now, window, percent, and the reset time of each quota window. */
@@ -231,6 +263,12 @@ export const register: Register = (on, options) => {
     return done
   })
 
+  // Main requests only: a subagent may run at another effort.
+  on('turn.step', async function* ($, e, next) {
+    if (e.agentId === undefined) void noteEffort($, e.effort).catch(() => undefined)
+    return yield* next(e)
+  })
+
   on('turn.complete', async ($, e, next) => {
     const done = await next(e)
     void readBase($)
@@ -315,7 +353,7 @@ export function baseSection(
   const short = (value: string) => (home && value.startsWith(`${home}/`) ? `~${value.slice(home.length)}` : value)
   const isShown = (key: string) => !options.hiddenLabels.has(key) && !(hasHead && TASK_LABELS.has(key))
   const labels = Object.entries(context.labels ?? {}).filter(([key]) => isShown(key)).sort()
-  const meta = [options.showFolder && cwd, options.showBranch && info.branch, options.showModel && info.model].filter((one): one is string => Boolean(one))
+  const meta = [options.showFolder && cwd, options.showBranch && info.branch, options.showModel && modelText(info)].filter((one): one is string => Boolean(one))
   const blocks: PanelBlock[] = []
   if (context.title) blocks.push({ type: 'heading', text: context.title })
   if (meta.length) blocks.push({ type: 'meta', items: meta })
@@ -397,7 +435,7 @@ export function inlineRow(info: PanelBase, home: string | undefined, usage: Pane
   const cwd = home && info.cwd.startsWith(home) ? `~${info.cwd.slice(home.length)}` : info.cwd
   const parts: Seg[][] = []
   if (options.showFolder && cwd) parts.push([{ text: cwd, tone: 'active', isBold: true }])
-  if (options.showModel && info.model) parts.push([{ text: info.model }])
+  if (options.showModel && info.model) parts.push([{ text: modelText(info) }])
   const context = contextSegments(usage, options)
   if (context.length) parts.push(context)
   for (const limit of usage.limits) parts.push([{ text: `${QUOTAS[limit.kind]} ` }, ...quotaSegments(limit, now, options)])

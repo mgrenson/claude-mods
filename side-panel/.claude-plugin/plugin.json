@@ -1,6 +1,6 @@
 {
   "name": "side-panel",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "description": "Pane beside the chat in every session: session title, folder, branch, model and labels, plus the sections other plugins push with $.panel",
   "types": "./types/index.d.ts",
   "userConfig": {

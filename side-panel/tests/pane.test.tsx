@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 
-import { baseSection, byZone, contextSegments, duration, edit, fromOptions, inlineRow, quotaSegments, sortSections, toUsage, upsert } from '../hooks/register'
+import { baseSection, byZone, modelText, contextSegments, duration, edit, fromOptions, inlineRow, quotaSegments, sortSections, toUsage, upsert } from '../hooks/register'
 import type { PanelSection, PanelUsage } from '../types'
 
 const PANE = {
@@ -63,7 +63,9 @@ function engine(on: Parameters<TestBody>[1], context: unknown = CONTEXT, opened:
   on('session.surfaces', () => ({ value: ['terminal'] as const }))
   on('session.model', () => ({ value: 'claude-opus-5-5' }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
-  on('session.usage', () => ({ value: usage as never }))
+  // A summary breakdown names the model, as /model shows it.
+  on('session.usage', (_$, e) =>
+    ({ value: (e.breakdown ? { ...(usage as object), context: { ...(usage as { context: object }).context, breakdown: { model: 'claude-opus-5-5', modelLabel: 'Opus 5.5' } } } : usage) as never }))
   on('clock.now', () => ({ value: NOW }))
   on('clock.every', (_$, e) => (ticks.push((e as { ms: number }).ms), { value: {} as never }))
   on('process.run', () => ({ value: { exitCode: branch ? 0 : 128, stdout: branch, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
@@ -119,7 +121,7 @@ test('the pane opens in every session with the base section', async ($, on) => {
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
     expect((await ui.find({ type: 'Text', text: /composants usage$/ }))?.text).toBe('outils : composants usage')
-    expect((await ui.find({ type: 'Text', text: /main/ }))?.text).toBe('~/dev/shared · main · claude-opus-5-5')
+    expect((await ui.find({ type: 'Text', text: /main/ }))?.text).toBe('~/dev/shared · main · Opus 5.5')
     expect((await ui.find({ type: 'Text', text: /plan.md/ }))?.text).toBe('~/dev/shared/plan.md')
     expect((await ui.find({ type: 'Text', text: /^task$/ }))?.text).toBe('task')
     for (const hidden of [/^subject$/, /^phase$/, /^pass$/]) expect(await ui.find({ type: 'Text', text: hidden })).toBeUndefined()
@@ -132,7 +134,7 @@ test('without session-labels nor git, the base section keeps what is known', asy
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await settled()
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect((await ui.find({ type: 'Text', text: /shared/ }))?.text).toBe('~/dev/shared · claude-opus-5-5')
+  expect((await ui.find({ type: 'Text', text: /shared/ }))?.text).toBe('~/dev/shared · Opus 5.5')
   await ui.unmount()
 })
 
@@ -247,7 +249,7 @@ test('inline, the usage row comes first, then the blocks of their inline zone', 
   const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, placement: 'inline' }, surface: 'terminal' })
   const texts = (await ui.findAll({ type: 'Text', text: /./ })).map(one => one.text)
   expect(ticks).toContain(60_000) // the countdowns move every minute
-  expect(texts.join('')).toContain('~/dev/shared | claude-opus-5-5 | [######....] 123k/1000k (12%) ! consider /compact | 5h 16% reset 3h10 | 7d 17% reset 5d5h')
+  expect(texts.join('')).toContain('~/dev/shared | Opus 5.5 | [######....] 123k/1000k (12%) ! consider /compact | 5h 16% reset 3h10 | 7d 17% reset 5d5h')
   expect(texts.slice(texts.indexOf('7d ') + 3)).toEqual(['✗ Review', ' KO ', '6/9', '≈ 5.20 €', 'Next: Fix the review comments'])
   await ui.unmount()
 })
@@ -382,4 +384,35 @@ test('inline, showUsage off: the usage row is not drawn', { options: { showUsage
   const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, placement: 'inline' }, surface: 'terminal' })
   expect((await ui.findAll({ type: 'Text', text: /./ })).map(one => one.text)).toEqual(['≈ 5.20 €'])
   await ui.unmount()
+})
+
+test('model: its name, else its id; the effort after it', () => {
+  const info = { cwd: '/', branch: '', model: 'claude-opus-5-5' }
+  expect(modelText(info)).toBe('claude-opus-5-5')
+  expect(modelText({ ...info, modelLabel: 'Opus 5.5' })).toBe('Opus 5.5')
+  expect(modelText({ ...info, modelLabel: 'Opus 5.5', effort: 'high' })).toBe('Opus 5.5 · high')
+  expect(modelText({ ...info, model: '', effort: 'high' })).toBe('')
+})
+
+test("the effort of the last main request follows the model name; not a subagent's", async ($, on) => {
+  engine(on, undefined)
+  on('turn.step', async function* (_$, e) {
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [] } as never
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await settled()
+  const meta = async () => {
+    const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+    const text = (await ui.find({ type: 'Text', text: /shared/ }))?.text
+    await ui.unmount()
+    return text
+  }
+  expect(await meta()).toBe('~/dev/shared · main · Opus 5.5')
+  const step = { turnId: 't', index: 0, model: 'claude-opus-5-5', messageCount: 1 }
+  for await (const _ of $.turn.step({ ...step, effort: 'high' } as never)) void _
+  await settled()
+  expect(await meta()).toBe('~/dev/shared · main · Opus 5.5 · high')
+  for await (const _ of $.turn.step({ ...step, effort: 'low', agentId: 'a1' } as never)) void _
+  await settled()
+  expect(await meta()).toBe('~/dev/shared · main · Opus 5.5 · high')
 })
