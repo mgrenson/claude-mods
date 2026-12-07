@@ -31,8 +31,8 @@ Example: you start `claude -n "[4321] acme : dev - fix filter"`. The Odoo resolv
 | to follow the phases of a task, what I wait for, the next action | [task-status](task-status/README.md) | task title, phases with progress, pills, next action | session-labels | CLI `task-status`, skill, `/task` |
 | the cost of my sessions and tasks (€ API, % of the weekly quota, € of subscription), reports | [collect-usage](collect-usage/README.md) | cost of the session / task, per phase, main conversation / agents | session-labels, task-status | CLI `collect-usage` |
 | not to lose the bases above (uninstall, new machine) | [plugin-backup](plugin-backup/README.md) | - | - | CLI `plugin-backup` |
-| the state of the GitHub PR of the session | [gh-pr](gh-pr/README.md) | PR link and state pill; with task-status, the review phases follow it | the `gh` program | - |
-| Odoo PS sessions recognized by their name or folder: client, task, version, branch, odoo.com link | [session-labels-odoo](session-labels-odoo/README.md) | Odoo line and link | session-labels | - |
+| the state of the GitHub PR of the session | [gh-pr](gh-pr/README.md) | `PR` row (link, state in color); with task-status, the review phases follow it | the `gh` program | - |
+| Odoo PS sessions recognized by their name or folder: client, task, version, branch, odoo.com link | [session-labels-odoo](session-labels-odoo/README.md) | rows of the task: odoo.com link, version, flow, branch | session-labels | - |
 | the phases of an Odoo PS client task | [task-status-odoo-ps](task-status-odoo-ps/README.md) | PS phases | task-status | - |
 | to be called MGR (then: the link to the local Odoo instance of the session, through MGR's own helper scripts) | [session-labels-odoo-mgr](session-labels-odoo-mgr/README.md) | local URL | session-labels-odoo | - |
 
@@ -219,7 +219,7 @@ Contract and queries: [session-labels README, "Contract for readers"](session-la
 | `{session-labels-odoo, odoo}` | session-labels-odoo | `{client, taskId, version, flow, worktree, branch, links}` | session-labels-odoo-mgr |
 | `{session-labels-odoo-mgr, local}` | session-labels-odoo-mgr | `{url}` of the local instance | - |
 | `{gh-pr, pr}`, `{gh-pr, watches}` | gh-pr | PR followed, watch requests | task-status |
-| `{side-panel, sections}`, `{side-panel, base}` | side-panel | sections pushed, cwd / branch / model (id, name, effort) | side-panel |
+| `{side-panel, sections}`, `{side-panel, base}` | side-panel | sections pushed, cwd / branch / model (id, name, effort) | side-panel; session-labels-odoo (`base`: branch shown) |
 | `{side-panel, usage}` | side-panel | `{tokens, window, percent, limits}`: context now, quotas 5h / 7d `{kind, percent, resetsAt}` (from `$.session.usage()`) | side-panel |
 
 Contracts: `types/index.d.ts` of each producer; a consumer declares locally the part it reads.
@@ -228,7 +228,7 @@ Contracts: `types/index.d.ts` of each producer; a consumer declares locally the 
 
 | API | given by | used by | what |
 |---|---|---|---|
-| `$.panel.section({id, zone, order, blocks, inline})`, `$.panel.remove({id})` | side-panel | task-status, collect-usage, gh-pr, session-labels-odoo, session-labels-odoo-mgr | a section of the pane, in a zone: `session`, `head`, `links`, `status`, `cost`, `next`, `details` (docked), `top`, `line`, `bottom` (inline) |
+| `$.panel.section({id, zone, order, blocks, inline})`, `$.panel.remove({id})` | side-panel | task-status, collect-usage, gh-pr, session-labels-odoo, session-labels-odoo-mgr | a section of the pane, in a zone: `usage`, `session`, `head`, `links`, `status`, `cost`, `next`, `details` (docked), `top`, `line`, `bottom` (inline) |
 | `$.ghPr.watch({source, ref?, dir?})` | gh-pr | task-status (`ref` from the field `pr`), session-labels-odoo (`dir` = worktree) | which PR to follow |
 | `$.taskStatus.profiles({source, dir})` | task-status | task-status-odoo-ps | a folder of profiles |
 | `$.sessionLabels.resolvers({source, path, priority?})` | session-labels | task-status (priority 10), session-labels-odoo (`odoo_labels.py`, priority 20) | registers a resolver (`<command> resolve`, JSON in / out: labels of a session); lower priority first, `session-name` = 1000; CLI `session-labels resolvers`; protocol in the session-labels README |

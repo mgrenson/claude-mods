@@ -14,13 +14,12 @@ Claude Code plugin (TypeScript module only): state of the GitHub PR of the sessi
 - PR followed: a `ref` (`<org>/<repo>#<n>`) given by a plugin first, else the open PR of the branch of a `dir` given by a plugin, else the open PR of the branch of the cwd
 - `$.state` `{gh-pr, pr}` = `{ref, number, url, state, reviewDecision, via}` or `null`; `via` = `ref`, `dir` or `cwd` (a consumer may ignore a PR found from the cwd); a PR found by branch counts only while open; a `gh` failure on a known `ref` keeps the state
 - read at `session.start`, at each end of turn (at most once a minute for the same target), every minute while the PR is open, and at once when the watches change
-- side-panel (soft call): zone `links`, order 5: PR link and a pill of its state (`Open`, `Approved`, `Changes requested`, `Merged`, `Closed`; an open PR waiting for review shows `Open`); inline: `PR #n` link in the zone `line`. `Merged` / `Closed` appear only for a PR followed by `ref` (a PR found by branch is dropped when not open)
+- side-panel (soft call): zone `links`, order 5: row `PR`, the number as a link then its state in color (`Open`, `Approved`, `Changes requested`, `Merged`, `Closed`; an open PR waiting for review shows `Open`); inline: `PR #n` link in the zone `line`. `Merged` / `Closed` appear only for a PR followed by `ref` (a PR found by branch is dropped when not open)
 
-What you see, docked in the pane (zone `links`, with the links of the other plugins):
+What you see, docked in the pane (zone `links`, with the rows of the other plugins, values in the column shared by the pane):
 
 ```
-PR  ↗ my-repo #12
-[ Approved ]
+PR        #12 Approved
 ```
 
 and above the prompt: `PR #12 ↗`. Nothing is shown without a PR; without side-panel the state is only in `$.state`.
