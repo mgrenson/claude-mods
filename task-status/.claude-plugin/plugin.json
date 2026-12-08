@@ -1,6 +1,6 @@
 {
   "name": "task-status",
-  "version": "0.6.8",
+  "version": "0.7.0",
   "description": "State of the tasks (phases, waiting, next, fields of a profile) in a base, keyed by a stable task id; CLI task-status, skill task-status, task summary at session start",
   "dependencies": [
     "session-labels"
@@ -39,7 +39,7 @@
       "type": "boolean",
       "title": "Task: Links",
       "default": true,
-      "description": "Show the link to the PR of the task (when gh-pr does not already show it)?"
+      "description": "Show the link to the PR of the task (when github-link does not already show it)?"
     },
     "showDescription": {
       "type": "boolean",

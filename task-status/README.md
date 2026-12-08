@@ -68,11 +68,11 @@ What it pushes uses the block vocabulary of side-panel ([README](../side-panel/R
   the phases; absent: no cost
 - `/task` (summary, `use <file|key>|none`, `<phase> ok|ko|skip|active|todo`), e.g. `/task`, `/task use 4321-fix.md`, `/task use none`,
   `/task analysis ok`, `/task implementation ko` (the phase: key, label or unique start; sets with origin `me`)
-- with the plugin **gh-pr** (soft call, no dependency): `$.ghPr.watch({ source: 'task-status', ref: <field pr> })`; at each
-  change of `{gh-pr, pr}` (found from a ref or from a folder given by a plugin, not from the cwd):
+- with the plugin **github-link** (soft call, no dependency): `$.githubLink.watch({ source: 'task-status', ref: <field pr> })`; at each
+  change of `{github-link, pr}` (found from a ref or from a folder given by a plugin, not from the cwd):
   `task-status github --json '<pr>'` -> phases of the `github` mapping of the profile (`pr` open -> done, review
   APPROVED -> done / CHANGES_REQUESTED -> ko, release MERGED -> done), field `pr` when it is a new PR, origin `github`;
-  applied once per change of the PR, so a state set by hand afterwards stays; the PR link is then left to gh-pr
+  applied once per change of the PR, so a state set by hand afterwards stays; the PR link is then left to github-link
 - API for the plugins that extend it: `$.taskStatus.profiles({ source, dir })` gives a folder of profiles, kept in the
   base (meta `profiles.dirs`, one folder per source) so the CLI finds it out of Claude Code too
 - API `$.taskStatus.cli()`: path of the task-status CLI of the installed plugin (`<plugin root>/bin/task-status`);
@@ -110,7 +110,7 @@ Plugin options (`userConfig`): how to set them is in the [top README](../README.
 | `showAgentSplit` | bar in two colors orchestrator / agents, with a legend; off: one color | on |
 | `showPills` | status pills (KO, your turn, waiting...) | on |
 | `showNext` | next action | on |
-| `showLinks` | PR link (when gh-pr does not show it) | on |
+| `showLinks` | PR link (when github-link does not show it) | on |
 | `showDescription` | description (docked) | on |
 
 ## Base

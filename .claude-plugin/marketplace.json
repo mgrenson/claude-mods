@@ -41,9 +41,9 @@
       "description": "Odoo sessions, personal conventions: link to the local instance beside the odoo.com link of session-labels-odoo"
     },
     {
-      "name": "gh-pr",
-      "source": "./gh-pr",
-      "description": "State of the GitHub PR of the session (gh pr view) in $.state, followed for other plugins through $.ghPr.watch, shown in side-panel"
+      "name": "github-link",
+      "source": "./github-link",
+      "description": "State of the GitHub PR of the session (gh pr view) in $.state, followed for other plugins through $.githubLink.watch, shown in side-panel"
     },
     {
       "name": "plugin-backup",

@@ -104,8 +104,8 @@ declare module 'claude-code' {
       resolvers: (args: { source: string; path: string; priority?: number }) => Promise<void>
       cli: () => string
     }
-    // Contract of gh-pr, declared here without a dependency: called softly.
-    ghPr: {
+    // Contract of github-link, declared here without a dependency: called softly.
+    githubLink: {
       watch: (args: { source: string; dir?: string; ref?: string }) => Promise<void>
     }
     /** Contract of plugin-backup, declared here without a dependency (same shape as its own declaration). */

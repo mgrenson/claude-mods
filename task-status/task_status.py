@@ -50,7 +50,7 @@ the session):
   task-status export <dir>              TSV (tasks, phases, fields, events, bindings) in <dir>
   task-status import <dir> [--apply]    without --apply: shows what it would add
   task-status github --json '<pr>'      state of the PR of the task ({ref, number, url, state, reviewDecision}, as
-                                        gh-pr publishes it) -> phases of the profile `github` mapping (origin github)
+                                        github-link publishes it) -> phases of the profile `github` mapping (origin github)
                                         and field pr; applied once per change of the PR (a later manual state stays)
   task-status profiles [--source S --dir D]   folders of profiles given by other plugins ({source: dir} in meta,
                                         replaced per source, removed with an empty dir); prints the folders and names
@@ -1450,7 +1450,7 @@ def run(conn, command, positional, options, session, origin, out):
             print("{}", file=out)
             return 0
         print(json.dumps(pane(state(conn, key))), file=out)
-    elif command == "github":  # state of the PR published by gh-pr
+    elif command == "github":  # state of the PR published by github-link
         if "--json" not in options or len(positional) != 1:
             raise ValueError("usage: github --json '<pr>'")
         key = find_task(conn, options["--task"]) if options.get("--task") else session_task(conn, session)

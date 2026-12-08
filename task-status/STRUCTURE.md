@@ -11,8 +11,8 @@ Internals, for changing the code (usage: `README.md`). Python 3 standard library
 | `keys.conf.example` | `file <pattern> <key template> [closed] [track]`, `profile <key glob> <profile>` |
 | `skills/task-status/SKILL.md` | skill: when and how Claude calls the CLI |
 | `hooks/hooks.json` | `SessionStart` and `PostToolUse` (`Write`) -> `task_status.py hook` |
-| `hooks/register.ts` | module: resolver registration, `$.state` `pane`, side-panel sections, `/task`, gh-pr, API `$.taskStatus.profiles` |
-| `types/index.d.ts` | contracts `TaskPane`, `TaskUsage`, `TaskStatusApi`, contracts of session-labels (`resolvers`), side-panel and gh-pr |
+| `hooks/register.ts` | module: resolver registration, `$.state` `pane`, side-panel sections, `/task`, github-link, API `$.taskStatus.profiles` |
+| `types/index.d.ts` | contracts `TaskPane`, `TaskUsage`, `TaskStatusApi`, contracts of session-labels (`resolvers`), side-panel and github-link |
 | `bin/task-status` | CLI wrapper (`task-status link` writes a shim to it, see README); path of the resolver (its name = origin `task-status`) |
 | `plugin_data.py` | plugin data dir + move of the legacy dir (identical copy in each plugin) |
 | `tests/test_state_dir.py` | state dir: env, plugin data dir, legacy move, CLI exit 1 |
@@ -78,7 +78,7 @@ flowchart LR
     MOD -- "$.sessionLabels.resolvers" --> SL
     MOD --> ST["$.state task-status/pane"]
     MOD --> SP["side-panel sections"]
-    GH["$.state gh-pr/pr"] -- "github --json" --> CLI
+    GH["$.state github-link/pr"] -- "github --json" --> CLI
     COST["$.state collect-usage/usage"] -- "repush" --> SP
 ```
 
@@ -105,11 +105,11 @@ flowchart LR
 - profile of a task not found (plugin giving it uninstalled): `task_profile` returns a stand-in with the phases stored
   for the task (name kept, nothing added or lost), warning on stderr once per process and `warning` in `state()` /
   `pane()` / `show` / summary; `load_profile` of an unknown name (new task) -> `default` with the same warning
-- module: `refresh` reads the pane and publishes it, gives the PR to gh-pr and pushes sections when side-panel answers
+- module: `refresh` reads the pane and publishes it, gives the PR to github-link and pushes sections when side-panel answers
   (`hasPanel`): a missing consumer is skipped, never the publishing; groups concurrent calls; `session.start` and
   `session.load` (/clear, /resume...: caches reset) -> `refresh`; `state.set` of
   `{session-labels, now}` (task / file changed) -> `refresh`; `{collect-usage, usage}` -> `repush` (sections only);
-  `{gh-pr, pr}` -> `applyGithub` (not when found via `cwd`)
+  `{github-link, pr}` -> `applyGithub` (not when found via `cwd`)
 
 ## What it publishes, its API, what it reads
 
@@ -123,8 +123,8 @@ flowchart LR
   session-labels (`list --full`), session-labels (`bin/task-status resolve`, the resolver)
 - reads: session-labels base in SQL, read-only, through its published view `labels_v1` only (`session_labels`,
   `bind_start`; contract: session-labels README, "Contract for readers"; a base without the view -> no labels; path
-  from `session-labels db`, kept in `meta` `context.db`); `$.state` of session-labels, collect-usage (`TaskUsage`), gh-pr; soft calls `$.panel.*`,
-  `$.ghPr.watch`
+  from `session-labels db`, kept in `meta` `context.db`); `$.state` of session-labels, collect-usage (`TaskUsage`), github-link; soft calls `$.panel.*`,
+  `$.githubLink.watch`
 
 ## Ownership
 
@@ -134,7 +134,7 @@ the labels of session-labels come from its resolver, or from requests to the ses
 `relabel`, and `set` / `unset --origin manual` for a choice typed by the person (`give_by_hand`). A test fails on any
 label write in the source (`UPDATE labels`, `set_labels`, `write_labels`...).
 
-Nothing outside writes the task-status base: collect-usage, session-labels and gh-pr only go through its CLI.
+Nothing outside writes the task-status base: collect-usage, session-labels and github-link only go through its CLI.
 
 ## Tests
 
@@ -150,5 +150,5 @@ need the session-labels CLI (`$SESSION_LABELS_CLI`, by default `../session-label
   `file`, hooks (`hook`, `written`, observe run), export /
   import round trip (and `\r\n`, bindings, idempotent, old export without bindings), write only on change, export without dir -> usage error, base opened without write lock, older schema refused,
   `context.db` revalidated, hook budget vs `hooks.json` timeouts, profile not found (stand-in, warnings)
-- `pane.test.ts`: resolver registered at session start (soft), `sectionsOf` (zones, waits vs pills, cost bars and legend, options, gh-pr link), `fromOptions`, plugin-backup registration (not awaited, errors swallowed, absent plugin-backup tolerated),
+- `pane.test.ts`: resolver registered at session start (soft), `sectionsOf` (zones, waits vs pills, cost bars and legend, options, github-link link), `fromOptions`, plugin-backup registration (not awaited, errors swallowed, absent plugin-backup tolerated),
   `/task`, pane published without side-panel, warning under the heading

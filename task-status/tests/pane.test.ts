@@ -197,7 +197,7 @@ test('a profile not found: the warning is shown under the heading', () => {
   expect(head.blocks).toEqual([{ type: 'heading', text: 'Change recurring tasks' }, { type: 'text', text: warning, tone: 'warning' }])
 })
 
-test('with gh-pr there, the PR link is left to it', () => {
+test('with github-link there, the PR link is left to it', () => {
   const ids = sectionsOf(ODOO, undefined, true).map(one => one.id)
   expect(ids.includes('task-links')).toBe(false)
   expect(ids.includes('task-head')).toBe(true)
@@ -216,7 +216,7 @@ test('session start registers the resolver in session-labels (bin/task-status, p
     session: { id: async () => 'abc-1', cwd: async () => '/' },
     state: { get: async () => ({ value: undefined }), set: async () => ({}) },
     process: { run: async (argv: string[]) => (argvs.push(argv), { exitCode: 0, stdout: '{}', stderr: '' }) },
-    ghPr: { watch: async () => {} },
+    githubLink: { watch: async () => {} },
     panel: { section: async () => {}, remove: async () => {} },
   }
   await hooks['session.start']!($ as never, {} as never, (async () => ({})) as never)
@@ -255,7 +255,7 @@ test('session start registers to plugin-backup, without waiting for it, errors s
     session: { id: async () => 'abc-1', cwd: async () => '/' },
     state: { get: async () => ({ value: undefined }), set: async () => ({}) },
     process: { run: async () => ({ exitCode: 0, stdout: '{}', stderr: '' }) },
-    ghPr: { watch: async () => {} },
+    githubLink: { watch: async () => {} },
     panel: { section: async () => {}, remove: async () => {} },
     pluginBackup: {
       register: async (args: unknown) => {
@@ -284,7 +284,7 @@ test('session start works without plugin-backup', async () => {
     session: { id: async () => 'abc-1', cwd: async () => '/' },
     state: { get: async () => ({ value: undefined }), set: async () => ({}) },
     process: { run: async () => ({ exitCode: 0, stdout: '{}', stderr: '' }) },
-    ghPr: { watch: async () => {} },
+    githubLink: { watch: async () => {} },
     panel: { section: async () => {}, remove: async () => {} },
   }
   await hooks['session.start']!($ as never, {} as never, (async () => ({})) as never)
@@ -305,7 +305,7 @@ test('a cli() of session-labels answering a promise gives a plain env to process
         return { exitCode: 0, stdout: '{}', stderr: '' }
       },
     },
-    ghPr: { watch: async () => {} },
+    githubLink: { watch: async () => {} },
     panel: { section: async () => {}, remove: async () => {} },
   }
   expect(await refresh($ as never)).toEqual({})

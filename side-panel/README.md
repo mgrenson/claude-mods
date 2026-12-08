@@ -24,7 +24,7 @@ Claude Code plugin (TypeScript module only): a pane beside the chat, opened in *
   - leaders, bars and legends: docked only; the sections of a zone follow each other; `head` and `links` are one block; between zones a dim rule across the width, or an empty row when the next zone opens on a progress bar (its count row included) or a frame, when the previous one ends on a frame, and between `session` and the `head` / `links` block
 - closed by hand: stays closed for the session; `/panel` opens it again
 
-What you see, docked, with session-labels, session-labels-odoo (-mgr), task-status, gh-pr and collect-usage installed (illustration; zone and provider on the right):
+What you see, docked, with session-labels, session-labels-odoo (-mgr), task-status, github-link and collect-usage installed (illustration; zone and provider on the right):
 
 ```
 Model     Opus 5.5 (high)                      usage     side-panel
@@ -42,7 +42,7 @@ Task      #4321                                head      odoo.com link (session-
 Version   17.0                                           (session-labels-odoo)
 Flow      staging                                        only when staging (session-labels-odoo)
 Local     localhost:8069                       links     local instance link (session-labels-odoo-mgr)
-PR        #88 Approved                                   PR link and its state in color (gh-pr)
+PR        #88 Approved                                   PR link and its state in color (github-link)
 
 [ Your turn ]               2/4                status    pills and count, progress bar (task-status)
 ≈ 2.00 €          ■ orchestrator ■ agents      legend, total of the task

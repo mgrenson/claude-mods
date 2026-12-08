@@ -6,8 +6,8 @@ import type { PanelBlock, PanelItem, PanelSection, PanelText, PanelTone, PhaseSt
 const PANE = { plugin: 'task-status', key: 'pane' } as const
 // Cost of the task, published by collect-usage; read without a dependency: absent, no cost on the phases.
 const COST = { plugin: 'collect-usage', key: 'usage' } as const
-// PR of the session, published by gh-pr, read without a dependency: its state goes to the phases of the github mapping.
-const GH = { plugin: 'gh-pr', key: 'pr' } as const
+// PR of the session, published by github-link, read without a dependency: its state goes to the phases of the github mapping.
+const GH = { plugin: 'github-link', key: 'pr' } as const
 // Title of the session, published by session-labels, read without a dependency: the task title is shown only without it.
 const NOW = { plugin: 'session-labels', key: 'now' } as const
 // A Bash command that may change the task of the session or its state.
@@ -38,7 +38,7 @@ let isReading = false
 let isAgain = false
 let pushed = new Set<string>()
 let pushedJson = '' // sections pushed last ('': none since the load)
-let watchedRef: string | undefined // pr given to gh-pr last (undefined: none since the load)
+let watchedRef: string | undefined // pr given to github-link last (undefined: none since the load)
 
 // side-panel adds $.panel (validate refuses to read it as a value): one soft call tells, once per module load.
 let isPanel: Promise<boolean> | undefined
@@ -83,7 +83,7 @@ async function readPane($: EngineInterface): Promise<TaskPane> {
   }
 }
 
-// Reads the pane, publishes it when it changed, gives its PR to gh-pr and pushes its sections to side-panel; each
+// Reads the pane, publishes it when it changed, gives its PR to github-link and pushes its sections to side-panel; each
 // consumer missing is skipped, never the publishing. Calls made while it runs are grouped into one more read.
 export async function refresh($: EngineInterface): Promise<TaskPane | undefined> {
   if (isReading) {
@@ -98,7 +98,7 @@ export async function refresh($: EngineInterface): Promise<TaskPane | undefined>
       pane = await readPane($)
       const previous = (await $.state.get(PANE)).value
       if (JSON.stringify(previous) !== JSON.stringify(pane)) await $.state.set(PANE, pane)
-      if (await hasPanel($)) await push($, sectionsOf(pane, await readUsage($), await hasGhPr($), display, await sessionTitle($)))
+      if (await hasPanel($)) await push($, sectionsOf(pane, await readUsage($), await hasGithubPr($), display, await sessionTitle($)))
       await watch($, pane.task ? pane.pr ?? '' : '')
     } while (isAgain)
   } finally {
@@ -115,38 +115,38 @@ async function reload($: EngineInterface): Promise<void> {
   pushedJson = ''
   watchedRef = undefined
   await refresh($)
-  await applyGithub($, await readGhPr($))
+  await applyGithub($, await readGithubPr($))
 }
 
-// The PR of the task: gh-pr follows it (soft call: no gh-pr, no GitHub state).
+// The PR of the task: github-link follows it (soft call: no github-link, no GitHub state).
 async function watch($: EngineInterface, ref: string): Promise<void> {
   if (ref === watchedRef) return
   try {
-    await $.ghPr.watch({ source: 'task-status', ...(ref ? { ref } : {}) })
+    await $.githubLink.watch({ source: 'task-status', ...(ref ? { ref } : {}) })
   } catch {
-    // no gh-pr
+    // no github-link
   }
   watchedRef = ref
 }
 
-type GhPr = { ref: string; via: string } | null | undefined
+type GithubPr = { ref: string; via: string } | null | undefined
 
-async function readGhPr($: EngineInterface): Promise<GhPr> {
-  return ((await $.state.get(GH as never)) as { value?: GhPr }).value
+async function readGithubPr($: EngineInterface): Promise<GithubPr> {
+  return ((await $.state.get(GH as never)) as { value?: GithubPr }).value
 }
 
-// gh-pr shows the PR itself: the link of the task is drawn only without it.
+// github-link shows the PR itself: the link of the task is drawn only without it.
 async function sessionTitle($: EngineInterface): Promise<string> {
   const now = ((await $.state.get(NOW as never)) as { value?: { title?: unknown } }).value
   return typeof now?.title === 'string' ? now.title : ''
 }
 
-async function hasGhPr($: EngineInterface): Promise<boolean> {
-  return Boolean(await readGhPr($))
+async function hasGithubPr($: EngineInterface): Promise<boolean> {
+  return Boolean(await readGithubPr($))
 }
 
 // The state of the PR, applied to the task when it was found for it (a ref, or the folder given by a plugin; not the cwd).
-async function applyGithub($: EngineInterface, pr: GhPr): Promise<void> {
+async function applyGithub($: EngineInterface, pr: GithubPr): Promise<void> {
   if (!pr || pr.via === 'cwd') return
   const ran = await runCli($, ['github', '--json', JSON.stringify(pr)])
   if (ran.isOk && ran.out.startsWith('changed')) void refresh($)
@@ -161,7 +161,7 @@ async function readUsage($: EngineInterface): Promise<TaskUsage | undefined> {
 async function repush($: EngineInterface): Promise<void> {
   if (!(await hasPanel($))) return
   const pane = (await $.state.get(PANE)).value
-  if (pane) await push($, sectionsOf(pane, await readUsage($), await hasGhPr($), display, await sessionTitle($)))
+  if (pane) await push($, sectionsOf(pane, await readUsage($), await hasGithubPr($), display, await sessionTitle($)))
 }
 
 // Pushes the sections when they changed (all of them after a reload: nothing pushed yet), removes the ones gone.
@@ -191,10 +191,10 @@ function badgeTone(badge: string): PanelTone {
 /**
  * The contributions of a task to the zones of side-panel (head, links, status, next, details); none without a task.
  * With the cost of the task (`usage`, same task): amount and bar (orchestrator / agents) on each phase, legend above.
- * `hasGhPr`: gh-pr shows the PR, no link of the task. `options`: what is shown (plugin options). `title`: title of the
+ * `hasGithubPr`: github-link shows the PR, no link of the task. `options`: what is shown (plugin options). `title`: title of the
  * session; the pane shows one title only, the task title when the session has none.
  */
-export function sectionsOf(pane: TaskPane, usage?: TaskUsage, hasGhPr = false, options: Display = DISPLAY, title = ''): PanelSection[] {
+export function sectionsOf(pane: TaskPane, usage?: TaskUsage, hasGithubPr = false, options: Display = DISPLAY, title = ''): PanelSection[] {
   if (pane.error) return [{ id: 'task-head', zone: 'head', order: 0, blocks: [{ type: 'text', text: pane.error, tone: 'error' }] }]
   if (!pane.task) return []
   const phases = pane.phases ?? []
@@ -252,7 +252,7 @@ export function sectionsOf(pane: TaskPane, usage?: TaskUsage, hasGhPr = false, o
       inline: { zone: 'line', blocks: [{ type: 'pills', pills: badges.map(text => ({ text, tone: badgeTone(text) })), right: count }] },
     })
   }
-  if (pane.prUrl && !hasGhPr && options.showLinks) {
+  if (pane.prUrl && !hasGithubPr && options.showLinks) {
     const text = (pane.pr ?? '').replace(/^[^/]*\/(.*)#/, '$1 #') || 'PR'
     sections.push({
       id: 'task-links',
@@ -356,7 +356,7 @@ export const register: Register = (on, options) => {
       description: 'Summary of the task of the session, give it a task (file or key), or set a phase state',
       argumentHint: '[use <file|key>|none] [<phase> ok|ko|skip|active|todo]',
     })
-    void refresh($).then(async () => applyGithub($, await readGhPr($)))
+    void refresh($).then(async () => applyGithub($, await readGithubPr($)))
     // Backup by plugin-backup (types/index.d.ts): not awaited, errors swallowed; without plugin-backup nothing happens.
     void (async () => {
       try {
@@ -395,8 +395,8 @@ export const register: Register = (on, options) => {
       else if (hasTitle(write.previous) !== hasTitle(write.value)) void repush($)
     }
     if (write.plugin === 'collect-usage' && write.key === 'usage') void repush($)
-    if (write.plugin === 'gh-pr' && write.key === 'pr' && JSON.stringify(write.previous ?? null) !== JSON.stringify(write.value ?? null)) {
-      void applyGithub($, write.value as GhPr)
+    if (write.plugin === 'github-link' && write.key === 'pr' && JSON.stringify(write.previous ?? null) !== JSON.stringify(write.value ?? null)) {
+      void applyGithub($, write.value as GithubPr)
     }
     return set
   })

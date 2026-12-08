@@ -18,7 +18,7 @@ Claude Code plugin (Python + TypeScript module): what an Odoo session works on -
 - **state** (`odoo_labels.py state --labels '<json>'`; without `--labels`: no labels, `{}`): from the labels `project` / `task` (the only ones it reads) -> `{client, taskId?, version?, flow?, worktree?, branch?, links}` or `{}`; on an exception `{error}`; `version` / `flow` from the `- VAR : value` lines of the client file (`client_file`, `client_var`); the branch is read on the worktree while it exists; writes nothing anywhere
 - **module** (`hooks/register.ts`): registers the resolver with `$.sessionLabels.resolvers` at `session.start` (soft call, not awaited); `$.state` `{session-labels-odoo, odoo}` = the state above, read at `session.start`, at each end of turn and when the labels `project` / `task` change (`state.set` of `{session-labels, now}`); written only when it changed. A change of the `flow` of `{task-status, pane}` only redraws the sections
   - side-panel (soft call, `$.panel.section`): zone `head`, order 1 (after the title of the task), one section `odoo-head` of rows: `Task` (`#id`, link to odoo.com), `Version`, `Flow` (only `staging`; flow of the task in `{task-status, pane}` first, else the client's), `Branch` (branch of the worktree, only when side-panel shows none or another: `{side-panel, base}` read without a dependency, sections pushed again when it changes); the client is not shown (the `Project` label says it); inline: `#id` link in the zone `line`
-  - gh-pr (soft call): `$.ghPr.watch({ source: 'session-labels-odoo', dir: <worktree> })` -> the open PR of the branch of the worktree
+  - github-link (soft call): `$.githubLink.watch({ source: 'session-labels-odoo', dir: <worktree> })` -> the open PR of the branch of the worktree
 
 ## Vocabulary
 

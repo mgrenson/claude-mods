@@ -8,12 +8,12 @@ nothing. Without them, side-panel shows only the session section.
 |---|---|---|---|
 | **side-panel** | layout (zones, one label column for every row), block drawing, usage and session sections, `/panel` | `sections` (what was pushed), `base` (cwd, branch, model id, name and effort), `usage` (context, quotas 5h / 7d) | `usage` (order 0), `session` |
 | **session-labels** | session title and labels valid now | `now` = `{title, labels}` | none (read by side-panel) |
-| **task-status** | task of the session: title, phases (with cost and orchestrator / agents bar when collect-usage is there), pills, next, PR; `/task` | `pane` (`task_status.py pane --json`) | `head`, `links` (order 10: PR row, only without gh-pr), `status`, `next`, `details` |
+| **task-status** | task of the session: title, phases (with cost and orchestrator / agents bar when collect-usage is there), pills, next, PR; `/task` | `pane` (`task_status.py pane --json`) | `head`, `links` (order 10: PR row, only without github-link), `status`, `next`, `details` |
 | **task-status-odoo-ps** | gives its `profiles/` folder to task-status (`$.taskStatus.profiles`, at each session start); no section | none | none |
 | **collect-usage** | cost of the session and of its task, quota | `usage` (`collect_usage.py pane --json` + texts) | `usage` (order 1: `Session` row), `cost`; cost per phase read by task-status |
-| **session-labels-odoo** | Odoo session: rows `Task` (odoo.com link), `Version`, `Flow` (staging only), `Branch` (only when side-panel shows none or another); gives the worktree to gh-pr | `odoo` (`odoo_labels.py state`) | `head` (order 1) |
+| **session-labels-odoo** | Odoo session: rows `Task` (odoo.com link), `Version`, `Flow` (staging only), `Branch` (only when side-panel shows none or another); gives the worktree to github-link | `odoo` (`odoo_labels.py state`) | `head` (order 1) |
 | **session-labels-odoo-mgr** | row `Local`: link to the local instance (personal) | `local` | `links` (order 1) |
-| **gh-pr** | PR of the session (`gh pr view`): row `PR` (number as a link, state in color); `$.ghPr.watch` | `pr`, `watches` | `links` (order 5) |
+| **github-link** | PR of the session (`gh pr view`): row `PR` (number as a link, state in color); `$.githubLink.watch` | `pr`, `watches` | `links` (order 5) |
 
 The only link between plugins is the side-panel contract (`types/index.d.ts`: blocks, tones, zone names). Providers
 send JSON data, not UI. task-status and collect-usage keep a local copy of it (the part they use) in their
@@ -73,7 +73,7 @@ flowchart LR
     USAGE -. "9 state.set: cost per phase" .-> TSM
 ```
 
-1. **Triggers**: each provider reads again what concerns it on its own events (no timer, except gh-pr: every 60 s
+1. **Triggers**: each provider reads again what concerns it on its own events (no timer, except github-link: every 60 s
    while the PR is open). Reads requested during a read in progress are grouped into one.
 2. **Labels**: session-labels runs `session_labels.py now` at session start, 3 s later (the `observe` hook is async),
    at each end of turn and after a Bash command `session-labels` / `task-status`.
@@ -104,7 +104,7 @@ Full screen, next to the chat (order fixed by side-panel, unknown zone last):
 | `usage` | Model row (name and effort, option `showModel`), Context / 5h / 7d rows (option `showUsage`) (order 0); `Session` row: cost of the session (order 1) | side-panel, collect-usage |
 | `session` | labels (per the `showLabel<Key>` options, by default without `subject`; without `task` / `file` when a section fills `head` or `status`, without `phase` / `pass` when one fills `status`, without `subject` when the session title holds it), `Path`, `Branch`; no session title | side-panel |
 | `head` | task title (only when the session has no title), `closed` (order 0); rows `Task`, `Version`, `Flow`, `Branch` (order 1) | task-status, session-labels-odoo |
-| `links` | row `Local` (1), row `PR` and its state (5); `PR` row of task-status (10, only without gh-pr) | session-labels-odoo-mgr, gh-pr, task-status |
+| `links` | row `Local` (1), row `PR` and its state (5); `PR` row of task-status (10, only without github-link) | session-labels-odoo-mgr, github-link, task-status |
 | `status` | pills (KO, waits outside phases) and `done/total`, progress bar, cost legend, phases with dotted leaders, `×N`, wait, orchestrator / agents bar and amount | task-status |
 | `cost` | phases outside the task (dotted leaders), models without a price, error | collect-usage |
 | `next` | Next action (box) | task-status |
@@ -131,9 +131,9 @@ frame, after one that ends on a frame.
 ## Odoo and GitHub
 
 - session-labels-odoo reads the `project` / `task` labels (`now` of session-labels), publishes `odoo` and pushes its
-  rows (`Branch` compared with `{side-panel, base}`); it gives the worktree of the task to gh-pr (`$.ghPr.watch({source, dir})`). session-labels-odoo-mgr reads
+  rows (`Branch` compared with `{side-panel, base}`); it gives the worktree of the task to github-link (`$.githubLink.watch({source, dir})`). session-labels-odoo-mgr reads
   `odoo` and adds the `Local` row.
-- task-status gives the `pr` field of the task to gh-pr (`ref`, takes priority). gh-pr publishes `pr`; task-status
+- task-status gives the `pr` field of the task to github-link (`ref`, takes priority). github-link publishes `pr`; task-status
   hears its write and runs `task_status.py github` (phases of the `github` mapping of the profile, field `pr`, origin
   `github`), then reads the task again.
 - No component writes into the data of another: each one publishes, the reader decides.

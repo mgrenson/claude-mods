@@ -66,7 +66,7 @@ test('the PR of the cwd is published; gh asked again only after a minute', async
   engine(on, argvs, state, now)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await settled()
-  expect(state.get('gh-pr/pr')).toEqual({ ...PR, via: 'cwd' })
+  expect(state.get('github-link/pr')).toEqual({ ...PR, via: 'cwd' })
   await $.turn.complete(TURN)
   await settled()
   expect(argvs.length).toBe(1)

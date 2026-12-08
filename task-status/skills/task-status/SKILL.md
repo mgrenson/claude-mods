@@ -49,5 +49,5 @@ or task created for the patterns marked `track` in `keys.conf` -> no `new` / `fi
   context, previous phases `done` / `skipped`
 - KO or reopening of a finished task: the phase to redo `active` again, the next ones `todo`, in the same `set`
   (unless a note of the profile says otherwise)
-- on my side: `/task <phase> ok|ko|skip|active|todo`, `/task use <key|file>`; GitHub (plugin gh-pr) also sets the
+- on my side: `/task <phase> ok|ko|skip|active|todo`, `/task use <key|file>`; GitHub (plugin github-link) also sets the
   phases of the `github` keys of the profile and the field `pr`, once per change of the PR

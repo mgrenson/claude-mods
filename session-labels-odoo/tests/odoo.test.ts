@@ -88,7 +88,7 @@ test('session start registers the resolver in session-labels (priority 20), soft
     sessionLabels: { resolvers: async (args: unknown) => void calls.push(args) },
     state: { get: async () => ({ value: undefined }), set: async () => ({}) },
     process: { run: async () => ({ exitCode: 0, stdout: '{}', stderr: '' }) },
-    ghPr: { watch: async () => {} },
+    githubLink: { watch: async () => {} },
     panel: { section: async () => {}, remove: async () => {} },
   }
   await hooks['session.start']!($ as never, {} as never, (async () => ({})) as never)

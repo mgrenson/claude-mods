@@ -44,12 +44,12 @@ To make Claude work this way: [CLAUDE.md snippet](#claudemd-snippet).
 | to follow the phases of a task, what I wait for, the next action | [task-status](task-status/README.md) | phases with progress, pills, next action; task title only when the session has no name | session-labels | CLI `task-status`, skill, `/task` |
 | the cost of my sessions and tasks (€ API, % of the weekly quota, € of subscription), reports | [collect-usage](collect-usage/README.md) | cost of the session / task, per phase, main conversation / agents | session-labels, task-status | CLI `collect-usage` |
 | not to lose the bases above (uninstall, new machine) | [plugin-backup](plugin-backup/README.md) | - | - | CLI `plugin-backup` |
-| the state of the GitHub PR of the session | [gh-pr](gh-pr/README.md) | `PR` row (link, state in color); with task-status, the review phases follow it | the `gh` program | - |
+| the state of the GitHub PR of the session | [github-link](github-link/README.md) | `PR` row (link, state in color); with task-status, the review phases follow it | the `gh` program | - |
 | Odoo PS sessions recognized by their name or folder: client, task, version, branch, odoo.com link | [session-labels-odoo](session-labels-odoo/README.md) | rows of the task: odoo.com link, version, flow, branch | session-labels | - |
 | the phases of an Odoo PS client task | [task-status-odoo-ps](task-status-odoo-ps/README.md) | PS phases | task-status | - |
 | to be called MGR (then: the link to the local Odoo instance of the session, through MGR's own helper scripts) | [session-labels-odoo-mgr](session-labels-odoo-mgr/README.md) | local URL | session-labels-odoo | - |
 
-"needs" = `dependencies` of `plugin.json`, installed with the plugin. Everything else is optional: a missing peer means less shown, never an error. side-panel, session-labels, plugin-backup and gh-pr work alone (gh-pr is shown only with side-panel).
+"needs" = `dependencies` of `plugin.json`, installed with the plugin. Everything else is optional: a missing peer means less shown, never an error. side-panel, session-labels, plugin-backup and github-link work alone (github-link is shown only with side-panel).
 
 A good start is the generic set (level 1 of the Quick start below); add the Odoo plugins when you work on Odoo PS tasks.
 
@@ -62,7 +62,7 @@ A good start is the generic set (level 1 of the Quick start below); add the Odoo
   4. task with phases in progress: cost bars main conversation / agents, pills, next action
   5. KO and new pass of a phase
   6. Odoo session: client, links, local URL
-  7. PR followed (gh-pr)
+  7. PR followed (github-link)
 -->
 
 side-panel owns the layout: a fixed list of zones, in this order. It fills some rows itself (native: shown with side-panel alone) and draws in each zone the sections the other plugins push with `$.panel.section({zone, order, blocks})` (marked `‹ ›`). Real pane: no zone names, a thin rule or a blank row between zones; details in the [side-panel README](side-panel/README.md#what-it-shows) and its [STRUCTURE](side-panel/STRUCTURE.md#zones).
@@ -84,7 +84,7 @@ Docked pane (beside the chat):
 ├─ head ────────────────────────────────────────────────┤
 │ ‹ Task, Version, Flow ›   session-labels-odoo, task-status
 ├─ links ───────────────────────────────────────────────┤
-│ ‹ Local, PR ›             session-labels-odoo-mgr, gh-pr
+│ ‹ Local, PR ›             session-labels-odoo-mgr, github-link
 ├─ status ──────────────────────────────────────────────┤
 │ ‹ pills, bar, phases with cost ›   task-status (+ collect-usage)
 ├─ cost ────────────────────────────────────────────────┤
@@ -103,7 +103,7 @@ Above the prompt (classic mode), one row per zone:
 native     ~/work/acme | Opus 5.5 (high) | ctx 12% 123k/1000k | 5h 16% reset 3h10 | 7d 7% reset 4d2h
            (replaces a custom status line: always first, never cut)
 ‹ top ›    phases on one wrapping row                      task-status
-‹ line ›   pills, count, ≈ total, links on one shared row  task-status, collect-usage, -odoo, gh-pr
+‹ line ›   pills, count, ≈ total, links on one shared row  task-status, collect-usage, -odoo, github-link
 ‹ bottom › Next: ... truncated                             task-status
 ```
 
@@ -111,7 +111,7 @@ native     ~/work/acme | Opus 5.5 (high) | ctx 12% 123k/1000k | 5h 16% reset 3h1
 
 - Claude Code with mods (plugins with a TypeScript module: `$.state`, `$.panel`, `claude plugin test`); the minimal version is not stated anywhere in the plugins (not verified)
 - Python 3.9+, standard library only (`str.removeprefix` is the newest feature used; SQLite 3.24+ for `ON CONFLICT ... DO UPDATE`). Not guaranteed on Windows
-- `git`; `gh` logged in for gh-pr only
+- `git`; `gh` logged in for github-link only
 - Linux and macOS are supported; Linux is the tested platform, macOS is not tested yet (POSIX shell, BSD `grep`, Python 3.9 of the Xcode tools). Windows is not supported. Known gap on macOS: session-labels reads `/proc` to find the launch name of a session (`claude -n`), so on macOS a session named at launch has no title until its first `/rename`. The plugin-backup timer: systemd (Linux) or launchd (macOS)
 - contributors only: `claude plugin validate .`, `claude plugin test .`, `tsc -p .` (no `tsc` on the PATH: `npx -p typescript tsc -p .`)
 
@@ -123,7 +123,7 @@ claude plugin marketplace add <path of the clone of this repository>
 
 Then install the plugins of your level (`claude plugin install <plugin>@claude-mods`; dependencies come along):
 
-1. generic: `side-panel`, `session-labels`, `task-status`, `collect-usage`, `plugin-backup`, `gh-pr`
+1. generic: `side-panel`, `session-labels`, `task-status`, `collect-usage`, `plugin-backup`, `github-link`
 2. Odoo: level 1 + `session-labels-odoo` (copy its `odoo.conf.example` to its config dir, see Data), `task-status-odoo-ps`
 3. personal conventions: level 2 + `session-labels-odoo-mgr`. It needs the option `odooTools`: a folder of the author's Odoo helper scripts (the default path is the author's). Without it (default folder missing) the plugin does not stay silent: `local_url.py` fails and the pane shows its error text in the `links` zone. Do not install it without those tools
 
@@ -212,7 +212,7 @@ Plugin options (`userConfig`): asked when installing from `/plugin`, changed by 
 
 ## Backup
 
-plugin-backup exports the bases of the plugins that register with it (session-labels, task-status, collect-usage; each at session start, only when plugin-backup is installed) as TSV files, one sub-folder per plugin. The others (gh-pr, side-panel, the Odoo ones) hold no base.
+plugin-backup exports the bases of the plugins that register with it (session-labels, task-status, collect-usage; each at session start, only when plugin-backup is installed) as TSV files, one sub-folder per plugin. The others (github-link, side-panel, the Odoo ones) hold no base.
 
 - folder: option `backupDir`, default `<plugin-backup data dir>/backups/<plugin>/` (deleted with the plugin by uninstall: set `backupDir` or `afterCommand`)
 - `afterCommand`: shell command run in the folder after a fully successful run (env `PLUGIN_BACKUP_DIR`), retried until it exits 0, e.g. `git add -A && git commit -m backup && git push`; keep the folder in a versioned folder
@@ -227,7 +227,7 @@ plugin-backup exports the bases of the plugins that register with it (session-la
 
 - publish: `$.state` `{<plugin>, <key>}` in a session, written only when it changed; a CLI (`--json`) out of a session; for bulk reads by SQL, a read-only view of its base, versioned (`<name>_v1`, never changed: a new shape is `_v2`) and documented as a contract in its README
 - read: `$.state.get` and a `state.set` hook to follow changes, or the CLI; by SQL only through a published view, base attached read-only (`file:<path>?mode=ro`), never its tables, never writing; never the code of another plugin
-- give something to another plugin: through its API (`$.panel`, `$.ghPr`, `$.taskStatus`), called softly (`try { ... } catch {}`) when it is not a declared dependency
+- give something to another plugin: through its API (`$.panel`, `$.githubLink`, `$.taskStatus`), called softly (`try { ... } catch {}`) when it is not a declared dependency
 - every plugin works alone: a missing peer means less shown, never an error
 
 session-labels is the only writer of labels (it exports and imports them itself: `session-labels export` / `import`, `labels.tsv`; collect-usage `import` skips that file and needs `session-labels import` first): task-status gives its answers through a resolver and only asks session-labels to run again (`resolve --session`, `relabel`) or, when an old manual label contradicts it, to record the choice (`set --origin manual`).
@@ -242,7 +242,7 @@ flowchart LR
     TS["task-status<br/>pane"]
     TSO["task-status-odoo-ps"]
     CU["collect-usage<br/>usage"]
-    GH["gh-pr<br/>pr, watches"]
+    GH["github-link<br/>pr, watches"]
     SP["side-panel<br/>sections, base"]
     PB["plugin-backup<br/>register"]
 
@@ -254,7 +254,7 @@ flowchart LR
     CU -. "usage" .-> TS
     GH -. "pr" .-> TS
     TSO -- "$.taskStatus.profiles" --> TS
-    TS & SLO -- "$.ghPr.watch" --> GH
+    TS & SLO -- "$.githubLink.watch" --> GH
     TS & CU & SLO & SLM & GH -- "$.panel.section" --> SP
     SL & TS & CU -- "$.pluginBackup.register" --> PB
     TS -. "resolve / relabel / set manual (CLI)" .-> SL
@@ -289,7 +289,7 @@ Contract and queries: [session-labels README, "Contract for readers"](session-la
 | `{collect-usage, usage}` | collect-usage | cost of the session, of its task, per phase (orchestrator / agents), texts | task-status |
 | `{session-labels-odoo, odoo}` | session-labels-odoo | `{client, taskId, version, flow, worktree, branch, links}` | session-labels-odoo-mgr |
 | `{session-labels-odoo-mgr, local}` | session-labels-odoo-mgr | `{url}` of the local instance | - |
-| `{gh-pr, pr}`, `{gh-pr, watches}` | gh-pr | PR followed, watch requests | task-status |
+| `{github-link, pr}`, `{github-link, watches}` | github-link | PR followed, watch requests | task-status |
 | `{side-panel, sections}`, `{side-panel, base}` | side-panel | sections pushed, cwd / branch / model (id, name, effort) | side-panel; session-labels-odoo (`base`: branch shown) |
 | `{side-panel, usage}` | side-panel | `{tokens, window, percent, limits}`: context now, quotas 5h / 7d `{kind, percent, resetsAt}` (from `$.session.usage()`) | side-panel |
 
@@ -299,8 +299,8 @@ Contracts: `types/index.d.ts` of each producer; a consumer declares locally the 
 
 | API | given by | used by | what |
 |---|---|---|---|
-| `$.panel.section({id, zone, order, blocks, inline})`, `$.panel.remove({id})` | side-panel | task-status, collect-usage, gh-pr, session-labels-odoo, session-labels-odoo-mgr | a section of the pane, in a zone: `usage`, `session`, `head`, `links`, `status`, `cost`, `next`, `details` (docked), `top`, `line`, `bottom` (inline) |
-| `$.ghPr.watch({source, ref?, dir?})` | gh-pr | task-status (`ref` from the field `pr`), session-labels-odoo (`dir` = worktree) | which PR to follow |
+| `$.panel.section({id, zone, order, blocks, inline})`, `$.panel.remove({id})` | side-panel | task-status, collect-usage, github-link, session-labels-odoo, session-labels-odoo-mgr | a section of the pane, in a zone: `usage`, `session`, `head`, `links`, `status`, `cost`, `next`, `details` (docked), `top`, `line`, `bottom` (inline) |
+| `$.githubLink.watch({source, ref?, dir?})` | github-link | task-status (`ref` from the field `pr`), session-labels-odoo (`dir` = worktree) | which PR to follow |
 | `$.taskStatus.profiles({source, dir})` | task-status | task-status-odoo-ps | a folder of profiles |
 | `$.sessionLabels.resolvers({source, path, priority?})` | session-labels | task-status (priority 10), session-labels-odoo (`odoo_labels.py`, priority 20) | registers a resolver (`<command> resolve`, JSON in / out: labels of a session); lower priority first, `session-name` = 1000; CLI `session-labels resolvers`; protocol in the session-labels README |
 | `$.pluginBackup.register({name, cli, after?})` | plugin-backup | session-labels, task-status, collect-usage | registers the CLI (`export DIR` / `import DIR [--apply]`) to back up; `after` = restore order |

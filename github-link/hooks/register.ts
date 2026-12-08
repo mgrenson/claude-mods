@@ -1,15 +1,15 @@
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { GhPr, GhPrWatch, PanelSection, PanelTone } from '../types'
+import type { GithubPr, GithubLinkWatch, PanelSection, PanelTone } from '../types'
 
-// Read by any plugin with $.state.get({ plugin: 'gh-pr', key: 'pr' }), followed by a state.set hook.
-const PR = { plugin: 'gh-pr', key: 'pr' } as const
-const WATCHES = { plugin: 'gh-pr', key: 'watches' } as const
+// Read by any plugin with $.state.get({ plugin: 'github-link', key: 'pr' }), followed by a state.set hook.
+const PR = { plugin: 'github-link', key: 'pr' } as const
+const WATCHES = { plugin: 'github-link', key: 'watches' } as const
 const FIELDS = 'number,url,state,reviewDecision'
 const REF_RE = /^([\w.-]+\/[\w.-]+)#(\d+)$/
 // gh is asked at most once a minute for the same target (a turn, the timer).
 const TTL_MS = 60_000
-const ID = 'gh-pr'
+const ID = 'github-link'
 
 // Module state: starts over on a reload.
 let isReading = false
@@ -22,7 +22,7 @@ let isTicking = false
 type Target = { via: 'ref' | 'dir' | 'cwd'; ref?: string; dir?: string }
 
 /** `ref` of a plugin first, else the `dir` of a plugin, else the cwd. */
-export function targetOf(watches: GhPrWatch[], cwd: string): Target {
+export function targetOf(watches: GithubLinkWatch[], cwd: string): Target {
   const ref = watches.find(one => one.ref && REF_RE.test(one.ref))?.ref
   if (ref) return { via: 'ref', ref }
   const dir = watches.find(one => one.dir)?.dir
@@ -30,13 +30,13 @@ export function targetOf(watches: GhPrWatch[], cwd: string): Target {
 }
 
 /** The PR of a gh answer; one found by branch counts only while open. `undefined`: gh failed on a known PR (keep the state). */
-export function prOf(target: Target, run: { exitCode: number; stdout: string }): GhPr | undefined {
+export function prOf(target: Target, run: { exitCode: number; stdout: string }): GithubPr | undefined {
   if (run.exitCode !== 0) return target.via === 'ref' ? undefined : null
   try {
     const data = JSON.parse(run.stdout) as { number: number; url: string; state: 'OPEN' | 'CLOSED' | 'MERGED'; reviewDecision?: string }
     const repo = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\//.exec(data.url)?.[1]
     if (target.via !== 'ref' && data.state !== 'OPEN') return null
-    const reviewDecision = (data.reviewDecision ?? '') as NonNullable<GhPr>['reviewDecision']
+    const reviewDecision = (data.reviewDecision ?? '') as NonNullable<GithubPr>['reviewDecision']
     return { ref: repo ? `${repo}#${data.number}` : '', number: data.number, url: data.url, state: data.state, reviewDecision, via: target.via }
   } catch {
     return target.via === 'ref' ? undefined : null
@@ -53,14 +53,14 @@ export function commandOf(target: Target): { argv: string[]; options: { timeoutM
 // No gh: like a failure.
 const NO_RUN = { exitCode: 127, stdout: '' }
 
-async function readPr($: EngineInterface, target: Target): Promise<GhPr | undefined> {
+async function readPr($: EngineInterface, target: Target): Promise<GithubPr | undefined> {
   const command = commandOf(target)
   const run = await $.process.run(command.argv, command.options).catch(() => NO_RUN)
   return prOf(target, run)
 }
 
-async function readWatches($: EngineInterface): Promise<GhPrWatch[]> {
-  return ((await $.state.get(WATCHES)).value ?? []) as GhPrWatch[]
+async function readWatches($: EngineInterface): Promise<GithubLinkWatch[]> {
+  return ((await $.state.get(WATCHES)).value ?? []) as GithubLinkWatch[]
 }
 
 /** Asks gh (at most once per TTL for the same target, unless forced), publishes the PR when it changed, pushes its section. */
@@ -87,8 +87,8 @@ export async function refresh($: EngineInterface, isForced = false): Promise<voi
       isForcedNow = isForcedAgain
       isForcedAgain = false
     } while (isAgain)
-    // pushed even when not read again: a PR read by $.ghPr.watch (it cannot reach side-panel itself)
-    await push($, sectionsOf(((await $.state.get(PR)).value ?? null) as GhPr))
+    // pushed even when not read again: a PR read by $.githubLink.watch (it cannot reach side-panel itself)
+    await push($, sectionsOf(((await $.state.get(PR)).value ?? null) as GithubPr))
   } finally {
     isReading = false
   }
@@ -115,7 +115,7 @@ const STATES: Record<string, { text: string; tone: PanelTone }> = {
 }
 
 /** Row PR in the zone `links`: number (link) then its state in its color; inline: `PR #n`. */
-export function sectionsOf(pr: GhPr): PanelSection[] {
+export function sectionsOf(pr: GithubPr): PanelSection[] {
   if (!pr) return []
   const state = (pr.state === 'OPEN' && STATES[pr.reviewDecision]) || STATES[pr.state] || { text: pr.state, tone: 'default' as const }
   const text = pr.ref.replace(/^[^/]*\/(.*)#/, '$1 #') || `#${pr.number}`
@@ -129,8 +129,8 @@ export function sectionsOf(pr: GhPr): PanelSection[] {
 }
 
 /** Replaces the entry of a source (dropped without dir nor ref); whether the watches changed. */
-export function withWatch(list: GhPrWatch[], watch: GhPrWatch): GhPrWatch[] {
-  const entry: GhPrWatch = { source: watch.source, ...(watch.dir ? { dir: watch.dir } : {}), ...(watch.ref ? { ref: watch.ref } : {}) }
+export function withWatch(list: GithubLinkWatch[], watch: GithubLinkWatch): GithubLinkWatch[] {
+  const entry: GithubLinkWatch = { source: watch.source, ...(watch.dir ? { dir: watch.dir } : {}), ...(watch.ref ? { ref: watch.ref } : {}) }
   const rest = list.filter(one => one.source !== watch.source)
   return entry.dir || entry.ref ? [...rest, entry] : rest
 }
@@ -153,8 +153,8 @@ export const register: Register = on => {
   on('engine.create', async ($, e, next) => {
     const beneath = await next(e)
     // The watches changed: gh is asked now (the section follows at the next refresh of the module).
-    const watch = async (args: GhPrWatch) => {
-      const list = ((await beneath.state.get(WATCHES)).value ?? []) as GhPrWatch[]
+    const watch = async (args: GithubLinkWatch) => {
+      const list = ((await beneath.state.get(WATCHES)).value ?? []) as GithubLinkWatch[]
       const changed = withWatch(list, args)
       if (JSON.stringify(changed) === JSON.stringify(list)) return
       await beneath.state.set(WATCHES, changed)
@@ -166,7 +166,7 @@ export const register: Register = on => {
       const previous = (await beneath.state.get(PR)).value
       if (JSON.stringify(previous ?? null) !== JSON.stringify(pr)) await beneath.state.set(PR, pr)
     }
-    return { ...beneath, ghPr: { watch } }
+    return { ...beneath, githubLink: { watch } }
   })
 
   on('session.start', async ($, e, next) => {

@@ -1,11 +1,11 @@
 /** A PR followed for a plugin: `ref` (`<org>/<repo>#<n>`) first, else the open PR of the branch of `dir`. */
-export type GhPrWatch = { source: string; dir?: string; ref?: string }
+export type GithubLinkWatch = { source: string; dir?: string; ref?: string }
 
 /**
- * What gh-pr publishes: the PR of the session (`gh pr view`), `null` without one.
+ * What github-link publishes: the PR of the session (`gh pr view`), `null` without one.
  * `via`: what found it (`ref` given by a plugin, branch of a `dir` given by a plugin, else branch of the cwd).
  */
-export type GhPr = {
+export type GithubPr = {
   ref: string
   number: number
   url: string
@@ -15,10 +15,10 @@ export type GhPr = {
 } | null
 
 /**
- * Called softly by any plugin, without a dependency: `try { await $.ghPr.watch({ source: 'me', dir }) } catch {}`.
+ * Called softly by any plugin, without a dependency: `try { await $.githubLink.watch({ source: 'me', dir }) } catch {}`.
  * One entry per source, replaced at each call; neither `dir` nor `ref`: the entry is dropped.
  */
-export type GhPrApi = { watch: (args: GhPrWatch) => Promise<void> }
+export type GithubLinkApi = { watch: (args: GithubLinkWatch) => Promise<void> }
 
 // Contract of side-panel, declared here without a dependency: called softly.
 export type PanelTone = 'default' | 'dim' | 'inactive' | 'success' | 'warning' | 'error' | 'active' | 'accent' | 'pink' | 'lavender'
@@ -36,13 +36,13 @@ export type PanelSection = {
 
 declare module 'claude-code' {
   interface EngineInterface {
-    ghPr: GhPrApi
+    githubLink: GithubLinkApi
     panel: {
       section: (section: PanelSection) => Promise<void>
       remove: (args: { id: string }) => Promise<void>
     }
   }
   interface PluginState {
-    'gh-pr': { pr: GhPr; watches: GhPrWatch[] }
+    'github-link': { pr: GithubPr; watches: GithubLinkWatch[] }
   }
 }

@@ -17,7 +17,7 @@ const IDS = ['odoo-head', 'odoo-links'] as const
 let isReading = false
 let isAgain = false
 let pushedJson = '' // sections pushed last ('': none since the load)
-let watched: string | undefined // worktree given to gh-pr last (undefined: none since the load)
+let watched: string | undefined // worktree given to github-link last (undefined: none since the load)
 
 type Labels = Record<string, string>
 
@@ -92,13 +92,13 @@ async function push($: EngineInterface, sections: PanelSection[]): Promise<void>
   }
 }
 
-// The worktree of the task: gh-pr follows the open PR of its branch.
+// The worktree of the task: github-link follows the open PR of its branch.
 async function watch($: EngineInterface, dir: string): Promise<void> {
   if (dir === watched) return
   try {
-    await $.ghPr.watch({ source: 'session-labels-odoo', ...(dir ? { dir } : {}) })
+    await $.githubLink.watch({ source: 'session-labels-odoo', ...(dir ? { dir } : {}) })
   } catch {
-    // no gh-pr
+    // no github-link
   }
   watched = dir
 }

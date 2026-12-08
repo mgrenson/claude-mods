@@ -1,6 +1,0 @@
-{
-  "description": "$.ghPr.watch for the other plugins; $.state pr (gh pr view: ref of a plugin, else open PR of the branch of a folder, else of the cwd), read at session start, at the end of a turn (at most once a minute) and every minute while open; its link and state in side-panel",
-  "modules": [
-    "./register.ts"
-  ]
-}

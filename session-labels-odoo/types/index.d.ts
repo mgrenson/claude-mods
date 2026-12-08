@@ -16,7 +16,7 @@ export type OdooSession = {
   error?: string
 }
 
-// Contract of side-panel and gh-pr, declared here without a dependency: called softly (`try { ... } catch {}`).
+// Contract of side-panel and github-link, declared here without a dependency: called softly (`try { ... } catch {}`).
 export type PanelTone = 'default' | 'dim' | 'inactive' | 'success' | 'warning' | 'error' | 'active' | 'accent' | 'pink' | 'lavender'
 export type PanelText = { text: string; tone?: PanelTone; isBold?: boolean }
 export type PanelLink = { label: string; href: string; text: string }
@@ -36,7 +36,7 @@ export type PanelSection = {
 }
 // Contract of session-labels (dependency): registers a resolver, called softly.
 export type SessionLabelsResolvers = (args: { source: string; path: string; priority?: number }) => Promise<void>
-export type GhPrWatch = { source: string; dir?: string; ref?: string }
+export type GithubLinkWatch = { source: string; dir?: string; ref?: string }
 
 declare module 'claude-code' {
   interface EngineInterface {
@@ -45,8 +45,8 @@ declare module 'claude-code' {
       remove: (args: { id: string }) => Promise<void>
     }
     sessionLabels: { resolvers: SessionLabelsResolvers }
-    ghPr: {
-      watch: (args: GhPrWatch) => Promise<void>
+    githubLink: {
+      watch: (args: GithubLinkWatch) => Promise<void>
     }
   }
   interface PluginState {
