@@ -905,6 +905,18 @@ class TestReport(Base):
         rows = self.data("--since", "2026-11-01", "a", "--by", "project")["rows"]  # with --by: filter only
         self.assertEqual([r["keys"] for r in rows], [{"project": "a/b"}, {"project": "a/b/c"}])
 
+    def test_item_title(self):
+        title = "Rapport de suivi des PO : clôture de facturation"  # 49 characters
+        status.run("new", "a/b/c/t1", "--title", title)
+        status._TASKS = None
+        rows = self.data("--since", "2026-11-01", "a/b/c")["rows"]
+        self.assertEqual(rows[0]["title"], title)  # JSON: full title
+        out = report.run(self.conn, ["--since", "2026-11-01", "a/b/c"], self.today)
+        self.assertIn("title", out.splitlines()[1])
+        self.assertIn("a/b/c/t1  Rapport de suivi des PO : clôture de fa…  ", out)  # 40 characters
+        self.assertNotIn("title", report.run(self.conn, ["--since", "2026-11-01", "a"], self.today))  # no task row
+        self.assertIn("title", report.run(self.conn, ["--since", "2026-11-01", "--by", "task,phase"], self.today))
+
     def test_item_resolve(self):
         self.seed_labels([("r2", "", "project", "z/c")], "test")
         self.assertEqual(report.resolve(self.conn, ["b", "a/b/c/", "z"]), ["a/b", "a/b/c", "z"])  # shortened, as is

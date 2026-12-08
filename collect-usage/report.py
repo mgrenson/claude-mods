@@ -3,8 +3,9 @@
 Usage: collect_usage.py report [PROJECT...] [PERIOD] [--by KEYS] [--project PATHS] [--json]
 
 Project (none = all): the report is placed in it and shows the level below (key item): its sub-projects
-(ending in /), its tasks and "PROJECT (direct)" for its cost without task. PROJECT may be shortened to its last
-segments when unique (bozar -> odoo/bozar). With --by, PROJECT only filters (like --project).
+(ending in /), its tasks (column title: task-status title, cut) and "PROJECT (direct)" for its cost without
+task. PROJECT may be shortened to its last segments when unique (bozar -> odoo/bozar). With --by, PROJECT
+only filters (like --project).
 
 Period (local days, bounds included; none = everything):
   --since DAY         from DAY to today
@@ -52,6 +53,7 @@ import os
 import collect_usage
 import dispatch
 import export
+import status
 import store
 
 KEYS = ["item", "project", "task", "file", "phase", "model", "agent", "day", "week", "month"]
@@ -60,6 +62,7 @@ AGENT = ("CASE WHEN a.agent = '' THEN 'main' WHEN a.agent = '_hidden' THEN '_hid
          "THEN substr(a.agent, 1, instr(a.agent, ':') - 1) ELSE 'agent' END")
 TIME_KEYS = {"day", "week", "month"}
 NONE = "(none)"
+TITLE_WIDTH = 40  # title column of the text report, cut with …
 
 
 def parse_by(text):
@@ -215,10 +218,23 @@ def build(conn, since, until, by, paths=()):
     rows.sort(key=lambda r: ([r["keys"][name] for name in times], -r["usd"], list(r["keys"].values())))
     for row in rows:
         row["share"] = round(row.pop("usd") / total * 100, 1) if total else 0.0
+    add_titles(rows)
     return {"since": since.isoformat() if since else None, "until": until.isoformat(),
             "by": [f"{name}:{depth}" if depth else name for name, depth in by], "projects": list(paths), "rows": rows,
             "total": {**amounts(total), **amounts(rework_total, "rework")},
             "ratio": ratio if (ratio or {}).get("usdPerPct") else None, "unknown": sorted(unknown), "currency": currency}
+
+
+def add_titles(rows):
+    """Set the title (task-status) of the rows whose item or task is a task."""
+    names = [name for name in ("item", "task") if rows and name in rows[0]["keys"]]
+    if not names:
+        return
+    tasks = status.tasks()["tasks"]
+    for row in rows:
+        title = (tasks.get(row["keys"][names[0]]) or {}).get("title")
+        if title:
+            row["title"] = title
 
 
 def session_info(conn, sessions):
@@ -311,18 +327,25 @@ def text(data):
     """Return the report as an aligned table."""
     quota_cols = data["ratio"] is not None
     cur = data["currency"]
-    head = [k.split(":")[0] for k in data["by"]] + [f"{cur} API"] + ([f"{cur} sub", "% weekly"] if quota_cols else []) \
+    names = [k.split(":")[0] for k in data["by"]]
+    at = next((names.index(n) + 1 for n in ("item", "task") if n in names), 0)  # title column after the task key
+    with_title = at and any(r.get("title") for r in data["rows"])
+    head = names[:at] + (["title"] if with_title else []) + names[at:] + [f"{cur} API"] + ([f"{cur} sub", "% weekly"] if quota_cols else []) \
         + ["distribution"]
 
     def cells(keys, values, share):
-        line = list(keys) + [f"{values['api']:.2f}"]
+        keys = list(keys)
+        if with_title:
+            title = values.get("title", "")
+            keys.insert(at, title if len(title) <= TITLE_WIDTH else title[:TITLE_WIDTH - 1] + "…")
+        line = keys + [f"{values['api']:.2f}"]
         if quota_cols:
             line += [f"{values['sub']:.2f}", f"{values['pct']:.1f}"]
         return line + [f"{share:.1f} %"]
 
     table = [head] + [cells(r["keys"].values(), r, r["share"]) for r in data["rows"]]
     table.append(cells(["total"] + [""] * (len(data["by"]) - 1), data["total"], 100.0 if data["rows"] else 0.0))
-    keys = len(data["by"])
+    keys = len(data["by"]) + bool(with_title)
     widths = [max(len(row[i]) for row in table) for i in range(len(head))]
 
     def fmt(row):
