@@ -1,26 +1,39 @@
 # odoo-ps-mods
 
-Claude Code plugins that answer three questions about every session: **what is it working on, where is its task at, and what does it cost**. The answers are shown in a pane beside the chat and kept in local bases for reports. Marketplace `odoo-ps-mods` (`.claude-plugin/marketplace.json`).
+Claude Code plugins for coding on projects with several sessions open all day.
+They answer, at a glance: **What am I working on? Where is my task at? What's next? What does it cost?**
 
-## Why
+Marketplace `odoo-ps-mods` (`.claude-plugin/marketplace.json`).
 
-With several Claude Code sessions open all day (a client task here, a quick check there, a tool being fixed in a third terminal), a few things get lost:
+## What you get
 
-- which session is on which task, and at which step of it (analysis, implementation, review...)
-- what a task really cost: tokens of the main conversation plus its agents, across several sessions and `/clear`
-- the share of the weekly quota already spent, and on what
-- a task file that should not be the only place where its state lives: some sessions have no file at all, and they still count
+| without | with these plugins |
+|---|---|
+| 4 terminals open: which one is on which task? | each session shows its project, task and phase in a pane beside the chat |
+| after `/clear`, explain again where you were | the new session gets back the phase, the next action and the file of its task |
+| "what was the next step already?" | the next action, framed, always visible |
+| the weekly quota runs out, no idea on what | cost per session, per task, per phase, main conversation vs agents |
+| a status line with folder and model | context fill and 5h / 7d quotas, colored, above the prompt |
+| PR reviewed, phases updated by hand | review phases follow the PR |
 
-These plugins keep that state outside the conversation, so it survives `/clear`, restarts and sessions that change subject.
+## How to work with it: one file per task
 
-## Approach
+Keep the memory of each task in a Markdown file, its state in task-status:
 
-- **measure apart from meaning**: collect-usage reads the transcripts of *every* session and counts tokens per call, without knowing anything about tasks. What a session is about comes from somewhere else
-- **labels per time range**: session-labels puts `key=value` labels on a session, valid from a given time (`project=odoo/acme`, `task=odoo/acme/4321`, `phase=analysis`). A session that switches task at 15:00 is counted on the first task before and on the second after. A label fixed later (a `/rename`, a manual correction) applies backwards, without reading the transcripts again
-- **labels come from resolvers**: small commands that look at the session and answer labels: the built-in one reads the session name, task-status gives the task and its phase, session-labels-odoo the Odoo client and task
-- **one plugin, one job, its own data**: a plugin writes only to its own base and publishes what the others may read. Every plugin works alone; a missing peer means less shown, never an error. You install only what you need
+```
+clients/acme/tasks/4321-sepa-export.md     what was found, decided, dropped (file:line), next step
+clients/acme/tasks/resources/4321-*.sql    scripts, queries, logs of the task
+clients/acme/tasks/archive/                finished tasks
+```
 
-Example: you start `claude -n "[4321] acme : dev - fix filter"`. The Odoo resolver reads that name and answers `project=odoo/acme`, `task=odoo/acme/4321` (plus `activity` and `subject`); task-status knows the task is in `implementation`, so `phase=implementation` is set too. Each call of the session (and of its agents) is then counted on project `odoo/acme`, task `odoo/acme/4321`, phase `implementation`. The pane shows the phases with their cost; `collect-usage --week --by project` gives the totals.
+1. `claude -n "[4321] acme : sepa export - dev"`: the session is tied to task 4321
+2. Claude writes the file: the task is created with its phases (analysis, dev, review...) - path on a `track` pattern of task-status, else `task-status new` ([task files](task-status/README.md#task-files-optional))
+3. at each milestone Claude updates the file and the phase; the pane follows
+4. end of a phase: `/clear`, the next session gets the state and the path of the file, and resumes from there
+5. task done: the file goes to `archive/`; `collect-usage --by task` tells what it cost
+
+Without files it works too: sessions are still counted per project, from their name or folder.
+To make Claude work this way: [CLAUDE.md snippet](#claudemd-snippet).
 
 ## Which plugins for what
 
@@ -136,6 +149,24 @@ collect-usage --month --by project        # check
 ```
 
 Claude Code deletes transcripts after 30 days: set `"cleanupPeriodDays": 365` in `~/.claude/settings.json` as soon as possible to keep more.
+
+## How it works
+
+- **measure apart from meaning**: collect-usage counts the tokens of every call of every session, without knowing anything about tasks
+- **labels per time range**: session-labels puts `key=value` labels on a session from a given time (`project=odoo/acme`, `task=odoo/acme/4321`, `phase=analysis`); a session that changes task is counted on each in turn; a label fixed later applies backwards
+- **resolvers give the labels**: the session name, task-status (task and phase), session-labels-odoo (Odoo client and task)
+- **one plugin, one job, its own data**: each works alone, a missing peer means less shown, never an error
+
+## CLAUDE.md snippet
+
+To make Claude follow the method, add to your `CLAUDE.md` (adapt the path):
+
+```
+- each task has its file `clients/<client>/tasks/<id>-<name>.md`: update it at each milestone
+  (facts `file:line`, leads dropped, decisions, current state, next step)
+- state of the task (phases, waiting, next): skill `task-status`
+- end of a phase: say so and suggest `/clear` + resume from the file
+```
 
 ## Glossary
 

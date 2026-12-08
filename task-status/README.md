@@ -2,8 +2,8 @@
 
 **What for**: follow where a task is at (phases done, the current one, what you wait for, the next action), the same in every session on it and after `/clear`. Install it if you work by tasks with steps; it gives the pane the phases and the next action.
 
-State of the tasks (phases, waiting, next, fields of a profile) in a SQLite base, keyed by a stable task id, instead of
-a YAML header in each task file. Works with or without a task file.
+State of the tasks (phases, waiting, next, fields of a profile) in a SQLite base, keyed by a stable task id. A task
+file is optional: see [Task files](#task-files-optional); the method that uses them: [top README](../README.md#how-to-work-with-it-one-file-per-task).
 
 ```bash
 claude plugin install task-status@odoo-ps-mods    # installs session-labels with it
@@ -14,9 +14,7 @@ Shared facts (data dir, options, backup, `link`, rules between plugins, glossary
 - CLI `task-status` (`bin/`, or the shim of `task-status link`, see below) - usage in the docstring of `task_status.py`
 - skill `task-status`: when and how Claude updates the state
 - hook `SessionStart`: summary of the task of the session (phase, waiting, next) as context
-- hook `PostToolUse` (`Write`): a task file of `keys.conf` written by Claude -> attached to its task when that task
-  has no file (or its file is gone: renamed); no task yet and a `track` pattern -> task created (profile and title
-  from `keys.conf` and the `# ` title of the file), session bound to it
+- hook `PostToolUse` (`Write`): a task file written by Claude, see [Task files](#task-files-optional)
 
 Requires the plugin **session-labels**, and never writes its base. Task of a session: its binding (`use`, `new`,
 kept in the base of task-status), else its label `task` if registered, else the task of its label `file`.
@@ -30,6 +28,25 @@ manual input (`set` / `unset --origin manual`), since a resolver never replaces 
 view `labels_v1`; CLI: `$SESSION_LABELS_CLI`, else the enabled plugin found by `claude plugin list --json` (kept in meta).
 
 Read by collect-usage through the CLI only: `show --json --session <id>` (state + profile), `list --full`.
+
+## Task files (optional)
+
+A task lives in the base; a Markdown file is only attached to it. Without a file everything works (`task-status new
+<key>`, phases, pane, cost). What an attached file brings:
+
+- **its key**, from its path by `keys.conf` (`~/work/clients/acme/tasks/4321-fix.md` -> `work/acme/4321`): fixed at
+  creation, a moved file or a new title keeps it
+- **its title**: the `# ` line, without the id in front (`4321 - Fix` -> `Fix`); it wins over the registered title
+- **the label `file`** of the sessions on the task (`collect-usage --by file`), and its path in the summary given at
+  session start (resume after `/clear`)
+- **automatic creation**: a file written by Claude on a `track` pattern of `keys.conf` creates its task (profile from
+  `keys.conf`) and binds the session; a file written for an existing task without a file (or whose file is gone:
+  renamed) is attached to it
+
+The file never holds the state (phases, waiting, next): editing it changes only the title shown, deleting it does not
+delete the task. Without `keys.conf` no file is recognized: attach one by hand (`task-status new <key> --file <path>`,
+`/task use <file>`). Without a file, the key comes from the labels of the session (`task`, else `project` + `subject`),
+else `session/<id>`; a key missing from the register never creates a task by itself.
 
 ## Module (pane, side-panel)
 
@@ -65,8 +82,7 @@ What it pushes uses the block vocabulary of side-panel ([README](../side-panel/R
   `PATH`), a POSIX sh script that finds the installed plugin at each call (cache in `$XDG_CACHE_HOME/task-status/cli`).
   Replaces a symlink or an earlier shim, any other file only with `--force` ([top README](../README.md#finding-another-plugins-cli))
 
-Title: `# ` title of the file without the last segment of the key in front (`4321 - Fix` -> `Fix`), else the registered
-title, else the key. `set` (or `github`) that finishes the task without `next=`: `next` = `done_next` of the profile,
+Title: see [Task files](#task-files-optional), else the registered title, else the key. `set` (or `github`) that finishes the task without `next=`: `next` = `done_next` of the profile,
 placeholders filled from the key by the first `keys.conf` template it matches (`odoo/{client}/{id}` -> `{client}`),
 the others left out.
 
@@ -114,10 +130,6 @@ In the config dir (`$TASK_STATUS_CONFIG`, else `<data>/config/`; the old `~/.con
   `profiles/` of the plugin (`default`)
 - `keys.conf`: key of a task file and profile of a new task: copy `keys.conf.example` (in the plugin folder) there and adapt it:
   `cp <plugin folder>/keys.conf.example "$(task-status config-dir)/keys.conf"`
-
-Task key: fixed at creation (moved file or new title -> same key); from the file (`keys.conf`), else from the labels of
-the session (`task`, else `project` + `subject`), else `session/<id>`. A key missing from the register never creates a
-task by itself (only a file written on a `track` pattern does, see the hook).
 
 ## Tests
 
