@@ -26,9 +26,9 @@ Example: you start `claude -n "[4321] acme : dev - fix filter"`. The Odoo resolv
 
 | I want... | plugin | in the pane | needs | commands |
 |---|---|---|---|---|
-| a pane beside the chat with the session title, folder, branch, model, context fill and quotas | [side-panel](side-panel/README.md) | the base section, and the sections of the others | - | `/panel` |
-| to know what each session works on, even without a task file, and fix it by hand | [session-labels](session-labels/README.md) | labels under the title | - | CLI `session-labels` |
-| to follow the phases of a task, what I wait for, the next action | [task-status](task-status/README.md) | task title, phases with progress, pills, next action | session-labels | CLI `task-status`, skill, `/task` |
+| a pane beside the chat, and the row above the prompt in place of a custom status line: folder, branch, model, context fill, 5h / 7d quotas | [side-panel](side-panel/README.md) | the usage rows (Model, Context, 5h, 7d), the labels, Path, Branch, and the sections of the others; above the prompt: the usage row first | - | `/panel` |
+| to know what each session works on, even without a task file, and fix it by hand | [session-labels](session-labels/README.md) | labels of the session (Activity, Project...) | - | CLI `session-labels` |
+| to follow the phases of a task, what I wait for, the next action | [task-status](task-status/README.md) | phases with progress, pills, next action; task title only when the session has no name | session-labels | CLI `task-status`, skill, `/task` |
 | the cost of my sessions and tasks (€ API, % of the weekly quota, € of subscription), reports | [collect-usage](collect-usage/README.md) | cost of the session / task, per phase, main conversation / agents | session-labels, task-status | CLI `collect-usage` |
 | not to lose the bases above (uninstall, new machine) | [plugin-backup](plugin-backup/README.md) | - | - | CLI `plugin-backup` |
 | the state of the GitHub PR of the session | [gh-pr](gh-pr/README.md) | `PR` row (link, state in color); with task-status, the review phases follow it | the `gh` program | - |
@@ -52,7 +52,47 @@ A good start is the generic set (level 1 of the Quick start below); add the Odoo
   7. PR followed (gh-pr)
 -->
 
-Screenshots coming. Until then, the zones of the pane are drawn in the [side-panel README](side-panel/README.md#what-it-shows).
+side-panel owns the layout: a fixed list of zones, in this order. It fills some rows itself (native: shown with side-panel alone) and draws in each zone the sections the other plugins push with `$.panel.section({zone, order, blocks})` (marked `‹ ›`). Real pane: no zone names, a thin rule or a blank row between zones; details in the [side-panel README](side-panel/README.md#what-it-shows) and its [STRUCTURE](side-panel/STRUCTURE.md#zones).
+
+Docked pane (beside the chat):
+
+```
+┌─ usage ───────────────────────────────────────────────┐
+│ Model     Opus 5.5 (high)                    native   │  option showModel
+│ Context   12% 123k/1000k ! consider /compact native   │  option showUsage, ctxWarnK / ctxAlertK
+│ 5h        16% reset 3h10                     native   │  quotaWarnPct / quotaAlertPct
+│ 7d         7% reset 4d2h                     native   │  (subscription only)
+│ ‹ Session ≈ 1.60 $ ›                  collect-usage   │
+├─ session ─────────────────────────────────────────────┤
+│ Activity  dev                                native   │  labels valid now (needs session-labels),
+│ Project   odoo/acme                          native   │  options showLabel<Key>
+│ Path      ~/dev/odoo/worktrees/17.0-acme-4321  native │  option showFolder
+│ Branch    17.0-acme-4321-mgr                 native   │  option showBranch
+├─ head ────────────────────────────────────────────────┤
+│ ‹ Task, Version, Flow ›   session-labels-odoo, task-status
+├─ links ───────────────────────────────────────────────┤
+│ ‹ Local, PR ›             session-labels-odoo-mgr, gh-pr
+├─ status ──────────────────────────────────────────────┤
+│ ‹ pills, bar, phases with cost ›   task-status (+ collect-usage)
+├─ cost ────────────────────────────────────────────────┤
+│ ‹ No active phase ›       collect-usage
+├─ next ────────────────────────────────────────────────┤
+│ ‹ Next action ›           task-status
+├─ details ─────────────────────────────────────────────┤
+│ ‹ Description ›           task-status
+└───────────────────────────────────────────────────────┘
+  ‹ any other zone ›  drawn last
+```
+
+Above the prompt (classic mode), one row per zone:
+
+```
+native     ~/work/acme | Opus 5.5 (high) | ctx 12% 123k/1000k | 5h 16% reset 3h10 | 7d 7% reset 4d2h
+           (replaces a custom status line: always first, never cut)
+‹ top ›    phases on one wrapping row                      task-status
+‹ line ›   pills, count, ≈ total, links on one shared row  task-status, collect-usage, -odoo, gh-pr
+‹ bottom › Next: ... truncated                             task-status
+```
 
 ## Prerequisites
 
