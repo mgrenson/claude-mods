@@ -120,7 +120,8 @@ test('the pane opens in every session with the base section', async ($, on) => {
 
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
-    expect((await ui.find({ type: 'Text', text: /composants usage$/ }))?.text).toBe('outils : composants usage')
+    // No session title: the terminal and the row above the prompt show it
+    expect(await ui.find({ type: 'Text', text: /^outils : composants usage$/ })).toBeFalsy()
     expect((await ui.find({ type: 'Text', text: /^~\/dev\/shared$/ }))?.text).toBe('~/dev/shared')
     expect((await ui.find({ type: 'Text', text: /^Branch$/ }))?.text).toBe('Branch')
     expect((await ui.find({ type: 'Text', text: /^main$/ }))?.text).toBe('main')
@@ -178,7 +179,7 @@ test('docked, the zones are drawn in order with their blocks', async ($, on) => 
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
     const texts = (await ui.findAll({ type: 'Text', text: /^(outils : composants usage|\[6154011\].*|usage|▸ Next action|Extra)$/ })).map(one => one.text)
-    expect(texts).toEqual(['outils : composants usage', '[6154011] Change recurring tasks', 'usage', '▸ Next action', 'Extra'])
+    expect(texts).toEqual(['[6154011] Change recurring tasks', 'usage', '▸ Next action', 'Extra'])
     expect((await ui.find({ type: 'Text', text: /KO: Review/ }))?.text).toBe(' KO: Review ')
     expect((await ui.find({ type: 'Text', text: /^6\/9$/ }))?.text).toBe('6/9')
     expect((await ui.find({ type: 'Text', text: /Review$/ }))?.text).toBe('✗ Review')
@@ -324,7 +325,7 @@ test('options: folder, branch, model and labels shown or hidden', () => {
 test('the task and its phases shown by other plugins hide their labels', () => {
   const info = { cwd: '/home/odoo', branch: '', model: '' }
   const keys = (shown: { hasHead?: boolean; hasStatus?: boolean }) =>
-    (baseSection(info, CONTEXT, '/home/odoo', shown).blocks[1] as { rows: { text: string }[] }).rows.map(row => row.text)
+    (baseSection(info, CONTEXT, '/home/odoo', shown).blocks[0] as { rows: { text: string }[] }).rows.map(row => row.text)
   expect(keys({})).toEqual(['File', 'Pass', 'Phase', 'Project', 'Task', 'Path'])
   expect(keys({ hasHead: true })).toEqual(['Pass', 'Phase', 'Project', 'Path'])
   expect(keys({ hasStatus: true })).toEqual(['Project', 'Path'])
@@ -333,7 +334,7 @@ test('the task and its phases shown by other plugins hide their labels', () => {
   // The subject is hidden when the title holds it
   const subject = fromOptions({ showLabelSubject: true })
   const labels = (title: string) =>
-    (baseSection(info, { title, labels: { subject: 'composants usage' } }, '/home/odoo', {}, subject).blocks[1] as { rows: { text: string }[] }).rows.map(row => row.text)
+    (baseSection(info, { title, labels: { subject: 'composants usage' } }, '/home/odoo', {}, subject).blocks[0] as { rows: { text: string }[] }).rows.map(row => row.text)
   expect(labels('outils : composants usage')).toEqual(['Path'])
   expect(labels('outils : autre chose')).toEqual(['Subject', 'Path'])
 })
@@ -421,8 +422,8 @@ test('docked, the zone usage gets Model, Context, 5h and 7d rows; showUsage off 
   expect(rowsOf(usageSection(INFO, D, { ...full, percent: 5 }, NOW))[1]!.value).toBe(' 5%')
   expect(rowsOf(usageSection(INFO, fromOptions({ showUsage: false }), full, NOW)).map(one => one.text)).toEqual(['Model'])
   expect(rowsOf(usageSection(INFO, D, usageOf(), NOW)).map(one => one.text)).toEqual(['Model'])
-  // Title then rows in the zone session
-  expect(baseSection(INFO, CONTEXT, '/home/odoo').blocks.map(one => one.type)).toEqual(['heading', 'rows'])
+  // No title in the zone session (the terminal and the row above the prompt show it): rows only
+  expect(baseSection(INFO, CONTEXT, '/home/odoo').blocks.map(one => one.type)).toEqual(['rows'])
 })
 
 test('docked pane shows the usage rows', async ($, on) => {

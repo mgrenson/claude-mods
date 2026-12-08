@@ -392,9 +392,9 @@ export function usageSection(info: PanelBase, options: Display = DISPLAY, usage?
 }
 
 /**
- * Zone `session`: session title, then one row per label valid now (capitalized, sorted), Path and Branch; nothing for
- * what is unknown or hidden by the options or by the content of the pane (`shown`); the subject is hidden when the
- * title holds it (a title is often `<activity> : <subject>`).
+ * Zone `session`: one row per label valid now (capitalized, sorted), Path and Branch; nothing for what is unknown or
+ * hidden by the options or by the content of the pane (`shown`). The session title is not drawn (the terminal and the
+ * row above the prompt show it); the subject is hidden when the title holds it (a title is often `<activity> : <subject>`).
  */
 export function baseSection(info: PanelBase, context: Context, home?: string, shown: Shown = {}, options: Display = DISPLAY): PanelSection {
   const short = (value: string) => (home && (value === home || value.startsWith(`${home}/`)) ? `~${value.slice(home.length)}` : value)
@@ -408,9 +408,7 @@ export function baseSection(info: PanelBase, context: Context, home?: string, sh
   const rows: PanelRow[] = labels.map(([key, value]) => ({ text: labelText(key), tone: 'dim', value: short(value), valueTone: 'default' }))
   if (options.showFolder && info.cwd) rows.push({ text: 'Path', tone: 'dim', value: short(info.cwd), valueTone: 'default' })
   if (options.showBranch && info.branch) rows.push({ text: 'Branch', tone: 'dim', value: info.branch, valueTone: 'default' })
-  const blocks: PanelBlock[] = []
-  if (context.title) blocks.push({ type: 'heading', text: context.title })
-  if (rows.length) blocks.push({ type: 'rows', rows })
+  const blocks: PanelBlock[] = rows.length ? [{ type: 'rows', rows }] : []
   // Nothing inline: a session without a task shows nothing above the prompt.
   return { id: 'session', zone: 'session', order: 0, blocks }
 }

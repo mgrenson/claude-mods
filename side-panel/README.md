@@ -1,6 +1,6 @@
 # side-panel
 
-**What for**: see at a glance, beside the chat, what the session is and what the other plugins know about it (task, phases, cost, PR, Odoo links). Install it if you want the pane; alone it shows the model, context fill, subscription quotas, session title, folder and git branch.
+**What for**: see at a glance, beside the chat, what the session is and what the other plugins know about it (task, phases, cost, PR, Odoo links). Install it if you want the pane; alone it shows the model, context fill, subscription quotas, labels, folder and git branch.
 
 Claude Code plugin (TypeScript module only): a pane beside the chat, opened in **every** session, that other plugins fill with their own sections.
 
@@ -12,7 +12,7 @@ Claude Code plugin (TypeScript module only): a pane beside the chat, opened in *
 ## What it shows
 
 - **usage section** (zone `usage`, first): a `Model` row (option `showModel`): the name as /model shows it, else the id, then the effort of the last main request (`Opus 5.5 (high)`, the effort known after the first answer); then the usage rows (below); other plugins may add rows to this zone (collect-usage: `Session`)
-- **base section** (zone `session`): session title (bold), then one row per label valid now (key capitalized, sorted; those the options leave shown; never `task` / `file` while a section fills the zone `head` or `status`, never `phase` / `pass` while one fills `status`, never `subject` when the title holds it), `Path` (folder, `~` shortened) and `Branch` (git); title and labels come from the `$.state` of session-labels (`{session-labels, now}`, read without a dependency: absent, they are not shown); branch / folder / model read at `session.start` and at each end of turn (the model name once per model, from a `summary` breakdown estimated locally), the effort at each main request (`turn.step`)
+- **base section** (zone `session`): one row per label valid now (key capitalized, sorted; those the options leave shown; never `task` / `file` while a section fills the zone `head` or `status`, never `phase` / `pass` while one fills `status`, never `subject` when the title holds it), `Path` (folder, `~` shortened) and `Branch` (git); no session title (the terminal and the row above the prompt of Claude Code show it); title and labels come from the `$.state` of session-labels (`{session-labels, now}`, read without a dependency: absent, they are not shown); branch / folder / model read at `session.start` and at each end of turn (the model name once per model, from a `summary` breakdown estimated locally), the effort at each main request (`turn.step`)
 - **usage** (option `showUsage`), from the engine (`$.session.usage()`: `context`, `rateLimits`), read at `session.start`, at each `session.measure` (pushed by the engine after each turn of the main thread) and end of turn, and every 60 s (a long turn moves the context; the reset countdowns are computed when drawn; no process run):
   - context: percent of the window when known, then tokens in context now (`context.tokens`: input + cache creation + cache read of the last response) and window size; green, yellow from `ctxWarnK` with `! consider /compact`, red from `ctxAlertK` with `!! /clear or /compact`
   - quotas: `5h` then `7d` when the subscription reports them: `<pct>%` green below `quotaWarnPct`, yellow below `quotaAlertPct`, else red, then `reset <d>d<h>h` / `<h>h<mm>` / `<m>min`; no subscription: no quota; unknown context: no context part
@@ -33,9 +33,7 @@ Context   12% 123k/1000k                                 side-panel (option show
 7d         7% reset 4d2h
 Session   ≈ 1.60 €                                       collect-usage
 ──────────────────────────────────────────────
-4321 - acme : export SEPA - dev                session   title of the session (bold)
-
-Activity  dev                                            labels valid now
+Activity  dev                                  session   labels valid now
 Project   odoo/acme
 Path      ~/dev/odoo/worktrees/17.0-acme-4321
 Branch    17.0-acme-4321-mgr
