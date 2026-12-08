@@ -68,7 +68,8 @@ What it pushes uses the block vocabulary of side-panel ([README](../side-panel/R
   the phases; absent: no cost
 - `/task` (summary, `use <file|key>|none`, `<phase> ok|ko|skip|active|todo`), e.g. `/task`, `/task use 4321-fix.md`, `/task use none`,
   `/task analysis ok`, `/task implementation ko` (the phase: key, label or unique start; sets with origin `me`)
-- with the plugin **github-link** (soft call, no dependency): `$.githubLink.watch({ source: 'task-status', ref: <field pr> })`; at each
+- with the plugin **github-link** (soft call, no dependency): `$.githubLink.watch({ source: 'task-status', ref: <field pr>, repo: <field repo> })`
+  (`repo`: `<org>/<repo>`, shown by github-link when no folder of the session has a GitHub remote); at each
   change of `{github-link, pr}` (found from a ref or from a folder given by a plugin, not from the cwd):
   `task-status github --json '<pr>'` -> phases of the `github` mapping of the profile (`pr` open -> done, review
   APPROVED -> done / CHANGES_REQUESTED -> ko, release MERGED -> done), field `pr` when it is a new PR, origin `github`;

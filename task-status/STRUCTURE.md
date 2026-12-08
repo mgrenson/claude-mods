@@ -34,7 +34,7 @@ A base whose `version` is older than `VERSION` is refused (`RuntimeError`: migra
 |---|---|---|
 | `tasks` | `key, profile, title, file, created, closed` | register; `key` fixed at creation; `file` unique when set (`tasks_file`); `closed` = date or `''` |
 | `phases` | `task, phase, state` | current state of every phase of the profile (`STATES`: todo, active, done, ko, skipped) |
-| `fields` | `task, name, value` | `COMMON_FIELDS` (waiting, next, due, project) + `fields` of the profile (flow, pr...) |
+| `fields` | `task, name, value` | `COMMON_FIELDS` (waiting, next, due, project, repo) + `fields` of the profile (flow, pr...) |
 | `events` | `task, ts, session, name, value, origin` | every change: `created`, `phase:<k>`, `pass:<k>` (phase active again, value = why: `reprise`), fields, `title`, `file`, `closed`, `github` (PR snapshot) |
 | `bindings` | `session, task, ts` | task given to a session (`use`, `new`), `task` `''` = none (`use none`); `ts` = start of the binding (`''` = from the start of the session) |
 | `meta` | `key, value` | `version`, `context.db` (path of the session-labels base), `context.db.at` (when it was asked; asked again when `installed_plugins.json` is newer), `profiles.dirs` (`{source: dir}`), `bindings.seeded` |

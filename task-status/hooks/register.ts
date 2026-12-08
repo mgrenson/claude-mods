@@ -38,7 +38,7 @@ let isReading = false
 let isAgain = false
 let pushed = new Set<string>()
 let pushedJson = '' // sections pushed last ('': none since the load)
-let watchedRef: string | undefined // pr given to github-link last (undefined: none since the load)
+let watched: string | undefined // JSON of the {ref, repo} given to github-link last (undefined: none since the load)
 
 // side-panel adds $.panel (validate refuses to read it as a value): one soft call tells, once per module load.
 let isPanel: Promise<boolean> | undefined
@@ -99,7 +99,7 @@ export async function refresh($: EngineInterface): Promise<TaskPane | undefined>
       const previous = (await $.state.get(PANE)).value
       if (JSON.stringify(previous) !== JSON.stringify(pane)) await $.state.set(PANE, pane)
       if (await hasPanel($)) await push($, sectionsOf(pane, await readUsage($), await hasGithubPr($), display, await sessionTitle($)))
-      await watch($, pane.task ? pane.pr ?? '' : '')
+      await watch($, pane.task ? pane.pr ?? '' : '', pane.task ? pane.repo ?? '' : '')
     } while (isAgain)
   } finally {
     isReading = false
@@ -113,20 +113,21 @@ export async function refresh($: EngineInterface): Promise<TaskPane | undefined>
  */
 async function reload($: EngineInterface): Promise<void> {
   pushedJson = ''
-  watchedRef = undefined
+  watched = undefined
   await refresh($)
   await applyGithub($, await readGithubPr($))
 }
 
-// The PR of the task: github-link follows it (soft call: no github-link, no GitHub state).
-async function watch($: EngineInterface, ref: string): Promise<void> {
-  if (ref === watchedRef) return
+// The PR and the repo of the task: github-link follows them (soft call: no github-link, no GitHub state).
+async function watch($: EngineInterface, ref: string, repo: string): Promise<void> {
+  const key = JSON.stringify([ref, repo])
+  if (key === watched) return
   try {
-    await $.githubLink.watch({ source: 'task-status', ...(ref ? { ref } : {}) })
+    await $.githubLink.watch({ source: 'task-status', ...(ref ? { ref } : {}), ...(repo ? { repo } : {}) })
   } catch {
     // no github-link
   }
-  watchedRef = ref
+  watched = key
 }
 
 type GithubPr = { ref: string; via: string } | null | undefined

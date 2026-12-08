@@ -35,6 +35,8 @@ export type TaskPane = {
   /** `<org>/<repo>#<n>` and its URL. */
   pr?: string
   prUrl?: string
+  /** `<org>/<repo>` of the task (field `repo`), given to github-link when no folder of the session has a GitHub remote. */
+  repo?: string
   /** Registered title, when the title shown is another one (H1 of the file). */
   description?: string
   /** Something wrong but shown anyway, e.g. the profile of the task not found (stand-in from its stored phases). */
@@ -106,7 +108,7 @@ declare module 'claude-code' {
     }
     // Contract of github-link, declared here without a dependency: called softly.
     githubLink: {
-      watch: (args: { source: string; dir?: string; ref?: string }) => Promise<void>
+      watch: (args: { source: string; dir?: string; ref?: string; repo?: string }) => Promise<void>
     }
     /** Contract of plugin-backup, declared here without a dependency (same shape as its own declaration). */
     pluginBackup: { register: (args: { name: string; cli: string; after?: string[] }) => Promise<void> }

@@ -243,6 +243,17 @@ class TestState(Base):
         with self.assertRaisesRegex(ValueError, "unknown phase or field"):
             self.set("shared/x", "pr=org/repo#1")  # pr: field of odoo-ps only
 
+    def test_repo_field(self):
+        self.new("shared/x")
+        self.set("shared/x", "repo=mgrenson/claude-mods")
+        st = ts.state(self.conn, "shared/x")
+        self.assertEqual(st["fields"]["repo"], "mgrenson/claude-mods")
+        self.assertEqual(ts.pane(st)["repo"], "mgrenson/claude-mods")
+        with self.assertRaisesRegex(ValueError, "expected repo=<org>/<repo>"):
+            self.set("shared/x", "repo=https://github.com/mgrenson/claude-mods")
+        self.set("shared/x", "repo=")
+        self.assertEqual(ts.pane(ts.state(self.conn, "shared/x"))["repo"], "")
+
     def test_phase_or_field(self):
         self.new("odoo/acme/1", "odoo-ps")
         self.set("odoo/acme/1", "pr=org/repo#12", "flow=staging")

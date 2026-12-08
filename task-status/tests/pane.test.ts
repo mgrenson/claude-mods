@@ -311,3 +311,28 @@ test('a cli() of session-labels answering a promise gives a plain env to process
   expect(await refresh($ as never)).toEqual({})
   expect(envs).toEqual([{ SESSION_LABELS_CLI: '/sl' }])
 })
+
+test('the pr and the repo of the task are given to github-link once, again when they change', async () => {
+  const watches: unknown[] = []
+  let pane = { task: 'shared/claude-mods/x', pr: '', repo: 'mgrenson/claude-mods' }
+  const $ = {
+    plugin: { root: '/p' },
+    sessionLabels: { cli: () => '/sl' },
+    session: { id: async () => 'abc-1', cwd: async () => '/' },
+    state: { get: async () => ({ value: undefined }), set: async () => ({}) },
+    process: { run: async () => ({ exitCode: 0, stdout: JSON.stringify(pane), stderr: '' }) },
+    githubLink: { watch: async (args: unknown) => void watches.push(args) },
+    panel: { section: async () => {}, remove: async () => {} },
+  }
+  await refresh($ as never)
+  await refresh($ as never)
+  pane = { ...pane, pr: 'mgrenson/claude-mods#7' }
+  await refresh($ as never)
+  pane = { task: '', pr: '', repo: '' }
+  await refresh($ as never)
+  expect(watches).toEqual([
+    { source: 'task-status', repo: 'mgrenson/claude-mods' },
+    { source: 'task-status', ref: 'mgrenson/claude-mods#7', repo: 'mgrenson/claude-mods' },
+    { source: 'task-status' },
+  ])
+})

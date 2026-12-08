@@ -86,9 +86,10 @@ STATES = ("todo", "active", "done", "ko", "skipped")
 STATE_ALIASES = {"ok": "done", "done": "done", "ko": "ko", "skip": "skipped", "skipped": "skipped",
                  "active": "active", "start": "active", "todo": "todo", "reset": "todo"}
 ICONS = {"done": "✓", "active": "◆", "todo": "○", "ko": "✗", "skipped": "–"}
-COMMON_FIELDS = ("waiting", "next", "due", "project")
+COMMON_FIELDS = ("waiting", "next", "due", "project", "repo")
 NO_WAIT = {"claude", "both", ""}  # actors the task does not wait for
 PR_RE = re.compile(r"^([\w.-]+/[\w.-]+)#(\d+)$")  # field pr: <org>/<repo>#<n>
+REPO_RE = re.compile(r"^[\w.-]+/[\w.-]+$")  # field repo: <org>/<repo> (GitHub)
 SCHEMA = [
     "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT) WITHOUT ROWID",
     "CREATE TABLE IF NOT EXISTS tasks (key TEXT PRIMARY KEY, profile TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', "
@@ -836,6 +837,8 @@ def parse_pairs(profile, pairs):
             phases[phase] = STATE_ALIASES[value.lower()]
         elif name == "title":
             fields["title"] = value
+        elif name == "repo" and value and not REPO_RE.match(value):
+            raise ValueError(f"expected repo=<org>/<repo>: {value}")
         elif name in allowed:
             fields[name] = value
         elif phase:
@@ -1090,6 +1093,7 @@ def pane(st):
         "flow": fields.get("flow", ""),
         "pr": fields.get("pr", ""),
         "prUrl": pr_url(fields.get("pr", "")),
+        "repo": fields.get("repo", ""),
         "description": st["title"] if st["title"] and st["title"] != title else "",
         **({"warning": st["warning"]} if st.get("warning") else {}),
     }
