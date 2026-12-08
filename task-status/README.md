@@ -6,7 +6,7 @@ State of the tasks (phases, waiting, next, fields of a profile) in a SQLite base
 file is optional: see [Task files](#task-files-optional); the method that uses them: [top README](../README.md#how-to-work-with-it-one-file-per-task).
 
 ```bash
-claude plugin install task-status@odoo-ps-mods    # installs session-labels with it
+claude plugin install task-status@claude-mods    # installs session-labels with it
 ```
 
 Shared facts (data dir, options, backup, `link`, rules between plugins, glossary): [top README](../README.md).

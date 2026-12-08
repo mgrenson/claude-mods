@@ -6,13 +6,13 @@ Claude Code plugin: journals the tokens of every session in a SQLite base (`coll
 
 ## Install
 
-- marketplace `odoo-ps-mods` (see the [top README](../README.md#quick-start)):
+- marketplace `claude-mods` (see the [top README](../README.md#quick-start)):
   ```bash
   claude plugin marketplace add <path of the clone of this repository>
-  claude plugin install session-labels@odoo-ps-mods
-  claude plugin install task-status@odoo-ps-mods
-  claude plugin install collect-usage@odoo-ps-mods
-  claude plugin install side-panel@odoo-ps-mods      # optional
+  claude plugin install session-labels@claude-mods
+  claude plugin install task-status@claude-mods
+  claude plugin install collect-usage@claude-mods
+  claude plugin install side-panel@claude-mods      # optional
   ```
 - CLI: run `collect-usage link [--dir D] [--force]` once from Claude's Bash tool (the plugin `bin/` is on its PATH there, not in a terminal). It writes a shim `D/collect-usage` (D: `$COLLECT_USAGE_LINK_DIR`, else `~/.local/bin`, to be in your `PATH`) that finds the installed plugin at each call; it replaces a symlink or an earlier shim, any other file only with `--force`. Details: [top README](../README.md#finding-another-plugins-cli)
 - keep the transcripts longer than the default 30 days (history, recomputing): `"cleanupPeriodDays": 365` in `~/.claude/settings.json`
@@ -21,7 +21,7 @@ Claude Code plugin: journals the tokens of every session in a SQLite base (`coll
 
 ## Options
 
-Plugin options (`userConfig`), set at install from `/plugin`, then changed by `/plugin configure collect-usage@odoo-ps-mods`, one line per option in `/config` (titles prefixed `Usage: `), or `claude plugin configure collect-usage@odoo-ps-mods --values-stdin`; applied when Claude Code restarts. The CLI outside Claude Code reads them from `pluginConfigs` of the user settings (see [top README, Options](../README.md#options)).
+Plugin options (`userConfig`), set at install from `/plugin`, then changed by `/plugin configure collect-usage@claude-mods`, one line per option in `/config` (titles prefixed `Usage: `), or `claude plugin configure collect-usage@claude-mods --values-stdin`; applied when Claude Code restarts. The CLI outside Claude Code reads them from `pluginConfigs` of the user settings (see [top README, Options](../README.md#options)).
 
 | option | what | default |
 |---|---|---|

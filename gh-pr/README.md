@@ -6,7 +6,7 @@ Claude Code plugin (TypeScript module only): state of the GitHub PR of the sessi
 
 ## Install
 
-- `claude plugin install gh-pr@odoo-ps-mods`; needs `gh` logged in (no `gh`: no PR)
+- `claude plugin install gh-pr@claude-mods`; needs `gh` logged in (no `gh`: no PR)
 - check: `claude plugin validate .`, `claude plugin test .`, `npx -p typescript tsc -p .` (no `tsc` on the PATH: see Prerequisites in the [top README](../README.md#prerequisites))
 
 ## What it does

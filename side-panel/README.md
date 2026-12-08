@@ -6,7 +6,7 @@ Claude Code plugin (TypeScript module only): a pane beside the chat, opened in *
 
 ## Install
 
-- `claude plugin install side-panel@odoo-ps-mods` (marketplace `odoo-ps-mods`, see the [top README](../README.md#quick-start))
+- `claude plugin install side-panel@claude-mods` (marketplace `claude-mods`, see the [top README](../README.md#quick-start))
 - check, from the plugin folder: `claude plugin validate .`, `claude plugin test .`, `npx -p typescript tsc -p .` (no `tsc` on the PATH: see Prerequisites in the [top README](../README.md#prerequisites); the types are laid in `.claude-plugin/types/` by the engine)
 
 ## What it shows

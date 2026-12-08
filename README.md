@@ -1,9 +1,9 @@
-# odoo-ps-mods
+# claude-mods
 
 Claude Code plugins for coding on projects with several sessions open all day.
 They answer, at a glance: **What am I working on? Where is my task at? What's next? What does it cost?**
 
-Marketplace `odoo-ps-mods` (`.claude-plugin/marketplace.json`).
+Marketplace `claude-mods` (`.claude-plugin/marketplace.json`).
 
 ## What you get
 
@@ -121,7 +121,7 @@ native     ~/work/acme | Opus 5.5 (high) | ctx 12% 123k/1000k | 5h 16% reset 3h1
 claude plugin marketplace add <path of the clone of this repository>
 ```
 
-Then install the plugins of your level (`claude plugin install <plugin>@odoo-ps-mods`; dependencies come along):
+Then install the plugins of your level (`claude plugin install <plugin>@claude-mods`; dependencies come along):
 
 1. generic: `side-panel`, `session-labels`, `task-status`, `collect-usage`, `plugin-backup`, `gh-pr`
 2. Odoo: level 1 + `session-labels-odoo` (copy its `odoo.conf.example` to its config dir, see Data), `task-status-odoo-ps`
@@ -190,7 +190,7 @@ To make Claude follow the method, add to your `CLAUDE.md` (adapt the path):
 
 ## Data and settings
 
-- each plugin's data dir: `${CLAUDE_CONFIG_DIR:-~/.claude}/plugins/data/<plugin>-odoo-ps-mods/` (`plugin_data.py`); bases live there, settings files in its `config/` sub-folder
+- each plugin's data dir: `${CLAUDE_CONFIG_DIR:-~/.claude}/plugins/data/<plugin>-claude-mods/` (`plugin_data.py`); bases live there, settings files in its `config/` sub-folder
 - bases: `session-labels.db`, `task-status.db`, `collect-usage.db`, `plugin-backup.db`; the other plugins keep no data
 - overrides: `SESSION_LABELS_DIR`, `TASK_STATUS_DIR`, `COLLECT_USAGE_DIR`, `PLUGIN_BACKUP_DB` (bases); `SESSION_LABELS_CONFIG`, `TASK_STATUS_CONFIG`, `COLLECT_USAGE_CONFIG`, `SESSION_LABELS_ODOO_CONFIG` (settings)
 - the old `~/.local/state/<plugin>` and `~/.config/<plugin>` are moved there on first access
@@ -200,7 +200,7 @@ To make Claude follow the method, add to your `CLAUDE.md` (adapt the path):
 
 ## Options
 
-Plugin options (`userConfig`): asked when installing from `/plugin`, changed by `/plugin configure <plugin>@odoo-ps-mods` or one line per option in `/config` (titles prefixed by plugin), applied when Claude Code restarts. In a session, the plugins get them as `CLAUDE_PLUGIN_OPTION_<KEY>`. The CLIs out of a session read only the user scope, `pluginConfigs` of `<config dir>/settings.json` (`options.py`); options set in a project or local scope are not seen by them.
+Plugin options (`userConfig`): asked when installing from `/plugin`, changed by `/plugin configure <plugin>@claude-mods` or one line per option in `/config` (titles prefixed by plugin), applied when Claude Code restarts. In a session, the plugins get them as `CLAUDE_PLUGIN_OPTION_<KEY>`. The CLIs out of a session read only the user scope, `pluginConfigs` of `<config dir>/settings.json` (`options.py`); options set in a project or local scope are not seen by them.
 
 | plugin | prefix | options |
 |---|---|---|
