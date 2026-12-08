@@ -22,6 +22,8 @@ let isForcedAgain = false
 let lastRead = { target: '', at: 0 }
 let pushedJson = ''
 let isTicking = false
+// Draws from the state through the $ of the last hook: watch uses it ($.panel is out of reach of the engine of engine.create).
+let redraw: (() => Promise<void>) | undefined
 
 type Via = 'ref' | 'dir' | 'cwd'
 type Target = { via: Via; ref?: string; dir?: string }
@@ -252,7 +254,8 @@ function tick($: EngineInterface): void {
 export const register: Register = on => {
   on('engine.create', async ($, e, next) => {
     const beneath = await next(e)
-    // The watches changed: git and gh are asked now (the section follows through the state.set hook).
+    // The watches changed: git and gh are asked now, the section drawn at once (no state.set hook: the engine skips
+    // the hooks of a plugin on its own writes).
     const watch = async (args: GithubLinkWatch) => {
       const list = ((await beneath.state.get(WATCHES)).value ?? []) as GithubLinkWatch[]
       const changed = withWatch(list, args)
@@ -266,12 +269,14 @@ export const register: Register = on => {
         pr: { get: async () => (await beneath.state.get(PR)).value, set: value => beneath.state.set(PR, value) },
         repo: { get: async () => (await beneath.state.get(REPO)).value, set: value => beneath.state.set(REPO, value) },
       }, true)
+      if (redraw) await redraw()
     }
     return { ...beneath, githubLink: { watch } }
   })
 
   on('session.start', async ($, e, next) => {
     const started = await next(e)
+    redraw = () => repush($)
     void refresh($)
     tick($)
     return started
@@ -279,15 +284,8 @@ export const register: Register = on => {
 
   on('turn.complete', async ($, e, next) => {
     const done = await next(e)
+    redraw = () => repush($)
     void refresh($)
     return done
-  })
-
-  // Repo or PR read by $.githubLink.watch (its engine cannot reach side-panel): drawn now, not at the next turn.
-  on('state.set', async ($, e, next) => {
-    const set = await next(e)
-    const write = e as { plugin?: string; key?: string }
-    if (write.plugin === 'github-link' && (write.key === 'pr' || write.key === 'repo')) void repush($)
-    return set
   })
 }

@@ -161,23 +161,28 @@ test('a merged PR of the branch, its head holding the local HEAD, is published',
   expect(state.get('github-link/pr')).toEqual({ ...PR, state: 'MERGED', via: 'cwd' })
 })
 
-test('repo or PR written (e.g. by $.githubLink.watch): the section is drawn at once, without a turn', async () => {
+test('$.githubLink.watch after the session start: the section is drawn at once, without a turn', async () => {
   const hooks: Record<string, (...args: never[]) => Promise<unknown>> = {}
   register(((name: string, fn: never) => void (hooks[name] = fn)) as never, {} as never)
-  const state = new Map<string, unknown>([['github-link/repo', REPO]])
+  const state = new Map<string, unknown>()
   const drawn: unknown[] = []
-  const $ = {
-    state: { get: async (one: { plugin: string; key: string }) => ({ value: state.get(`${one.plugin}/${one.key}`) }) },
-    panel: { section: async (one: unknown) => void drawn.push(one), remove: async () => {} },
+  const run = async (argv: string[]) => ({ exitCode: argv.includes('remote') ? 2 : 0, stdout: '' })
+  const base = {
+    state: {
+      get: async (one: { plugin: string; key: string }) => ({ value: state.get(`${one.plugin}/${one.key}`) }),
+      set: async (one: { plugin: string; key: string }, value: unknown) => void state.set(`${one.plugin}/${one.key}`, value),
+    },
+    process: { run },
+    session: { cwd: async () => '/' },
+    clock: { now: async () => 1_000_000, every: () => {} },
   }
-  const set = (plugin: string, key: string) => hooks['state.set']!($ as never, { plugin, key } as never, (async () => ({})) as never)
-  await set('other', 'repo')
-  await set('github-link', 'watches')
+  const built = (await hooks['engine.create']!({} as never, {} as never, (async () => base) as never)) as { githubLink: { watch: (one: object) => Promise<void> } }
+  const $ = { ...base, panel: { section: async (one: unknown) => void drawn.push(one), remove: async () => {} } }
+  await hooks['session.start']!($ as never, {} as never, (async () => ({})) as never)
   await settled()
   expect(drawn).toEqual([])
-  await set('github-link', 'repo')
-  await settled()
-  expect(drawn).toEqual(sectionsOf(null, REPO))
+  await built.githubLink.watch({ source: 'odoo', repo: 'odoo-ps/acme' })
+  expect(drawn).toEqual(sectionsOf(null, { repo: 'odoo-ps/acme', branch: '', isPushed: false, url: 'https://github.com/odoo-ps/acme', via: 'repo' }))
 })
 
 test('a cwd without a GitHub origin: the repo given by a plugin is published, without a PR nor gh', async ($, on) => {

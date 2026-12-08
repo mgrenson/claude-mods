@@ -42,10 +42,10 @@ try { await $.githubLink.watch({ source: 'my-plugin', repo: 'org/repo' }) } catc
 try { await $.githubLink.watch({ source: 'my-plugin' }) } catch {} // drops the entry
 ```
 
-One entry per `source`, replaced at each call (`$.state` `{github-link, watches}`); a call that changes the watches reads gh at once. When several entries exist, the first `ref` wins, else the first `dir`, else the cwd, else the first `repo`. Contracts: `types/index.d.ts` (a consumer declares locally the part it uses; see the rule between plugins in the [top README](../README.md#rule-between-plugins)). Follow the PR with a `state.set` hook on `{github-link, pr}` (ex. task-status writes the phases of its profile `github` mapping).
+One entry per `source`, replaced at each call (`$.state` `{github-link, watches}`); a call that changes the watches reads git and gh and draws the section at once. When several entries exist, the first `ref` wins, else the first `dir`, else the cwd, else the first `repo`. Contracts: `types/index.d.ts` (a consumer declares locally the part it uses; see the rule between plugins in the [top README](../README.md#rule-between-plugins)). Follow the PR with a `state.set` hook on `{github-link, pr}` (ex. task-status writes the phases of its profile `github` mapping).
 
 ## Files
 
-- `hooks/register.ts`: `engine.create` (adds `$.githubLink`; reads git and gh at once through `beneath`), folder, repo, target, gh answer, section, timer, `state.set` (draws the section again)
+- `hooks/register.ts`: `engine.create` (adds `$.githubLink`; reads git and gh at once through `beneath`, then draws through the `$` of the last hook: the engine skips the hooks of a plugin on its own writes), folder, repo, target, gh answer, section, timer
 - `types/index.d.ts`: `GithubPr`, `GithubRepo`, `GithubLinkWatch`, `GithubLinkApi`
-- `tests/pr.test.ts`: target, remote, repo of a folder, watches, gh answers, sections, TTL, merged PR of the branch
+- `tests/pr.test.ts`: target, remote, repo of a folder, watches, gh answers, sections, TTL, merged PR of the branch, section drawn by `watch`
