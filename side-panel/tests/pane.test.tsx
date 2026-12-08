@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 
-import { baseSection, byZone, isJoined, isRuled, modelText, contextSegments, duration, edit, fromOptions, inlineRow, labelColumn, labelText, quotaSegments, sortSections, toUsage, upsert, usageSection } from '../hooks/register'
+import { baseSection, byZone, isJoined, isRuled, modelText, contextSegments, duration, edit, fromOptions, inlineRow, labelColumn, labelText, quotaSegments, sortSections, toUsage, upsert, usageSection, withoutRepeatedRows } from '../hooks/register'
 import type { PanelSection, PanelUsage } from '../types'
 
 const PANE = {
@@ -498,4 +498,19 @@ test("the Model row: the name, then the effort of the last main request; not a s
   for await (const _ of $.turn.step({ ...step, effort: 'low', agentId: 'a1' } as never)) void _
   await settled()
   expect(await meta()).toBe('Opus 5.5 (high)')
+})
+
+test('repeated rows: one per label and value, the linked one kept, else the last', () => {
+  const row = (value: string, href?: string) => ({ text: 'Branch', tone: 'dim' as const, value, ...(href ? { href } : {}) })
+  const base: PanelSection = { id: 'session', zone: 'session', order: 0, blocks: [{ type: 'rows', rows: [{ text: 'Path', tone: 'dim', value: '~/x' }, row('fix')] }] }
+  const odoo: PanelSection = { id: 'odoo-head', zone: 'head', order: 1, blocks: [{ type: 'rows', rows: [row('fix')] }] }
+  const github: PanelSection = { id: 'github-link', zone: 'links', order: 5, blocks: [{ type: 'rows', rows: [row('fix', 'https://g/tree/fix')] }] }
+  const [b, o, g] = withoutRepeatedRows([base, odoo, github])
+  expect(b?.blocks).toEqual([{ type: 'rows', rows: [{ text: 'Path', tone: 'dim', value: '~/x' }] }])
+  expect(o?.blocks).toEqual([])
+  expect(g?.blocks).toEqual(github.blocks)
+  const [b2, o2] = withoutRepeatedRows([base, odoo])
+  expect(b2?.blocks).toEqual([{ type: 'rows', rows: [{ text: 'Path', tone: 'dim', value: '~/x' }] }])
+  expect(o2?.blocks).toEqual(odoo.blocks)
+  expect(withoutRepeatedRows([base, { ...odoo, blocks: [{ type: 'rows', rows: [row('other')] }] }])[0]?.blocks).toEqual(base.blocks)
 })

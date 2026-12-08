@@ -21,9 +21,9 @@ export type GithubPr = {
 /**
  * Repo of the folder of the session (`dir` given by a plugin, else the cwd), read from git without network; without a
  * GitHub `origin`: the `repo` given by a plugin (`via: 'repo'`, branch `''`), else `null`. `branch`: `''` when detached;
- * `url`: the branch once pushed (`origin/<branch>` known), else the repo.
+ * `url`: the repo; `branchUrl`: the branch once pushed (`origin/<branch>` known), else `''`.
  */
-export type GithubRepo = { repo: string; branch: string; isPushed: boolean; url: string; via: 'dir' | 'cwd' | 'repo' } | null
+export type GithubRepo = { repo: string; branch: string; isPushed: boolean; url: string; branchUrl: string; via: 'dir' | 'cwd' | 'repo' } | null
 
 /**
  * Called softly by any plugin, without a dependency: `try { await $.githubLink.watch({ source: 'me', dir }) } catch {}`.

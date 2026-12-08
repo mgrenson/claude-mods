@@ -5,7 +5,7 @@ import { commandOf, namedRepo, prOf, readRepo, register, repoOf, sectionsOf, tar
 
 const VIEW = { number: 12, url: 'https://github.com/odoo-ps/acme/pull/12', state: 'OPEN', reviewDecision: 'APPROVED' }
 const LISTED = { ...VIEW, headRefOid: 'abc', isCrossRepository: false }
-const REPO = { repo: 'odoo-ps/acme', branch: '18.0-fix', isPushed: true, url: 'https://github.com/odoo-ps/acme/tree/18.0-fix', via: 'cwd' } as const
+const REPO = { repo: 'odoo-ps/acme', branch: '18.0-fix', isPushed: true, url: 'https://github.com/odoo-ps/acme', branchUrl: 'https://github.com/odoo-ps/acme/tree/18.0-fix', via: 'cwd' } as const
 const PR = { ref: 'odoo-ps/acme#12', number: 12, url: VIEW.url, state: 'OPEN', reviewDecision: 'APPROVED', via: 'dir' } as const
 
 declare function setTimeout(fn: () => void, ms: number): unknown
@@ -39,9 +39,9 @@ test('repo and branch of a folder from git; branch link only once pushed', async
   const ok = (stdout: string) => ({ exitCode: 0, stdout })
   expect(await readRepo(git({ 'remote get-url': ok('git@github.com:odoo-ps/acme.git\n'), 'branch --show-current': ok('18.0-fix\n'), 'rev-parse --verify': ok('abc\n') }), { via: 'cwd', dir: '/c' })).toEqual(REPO)
   expect(await readRepo(git({ 'remote get-url': ok('git@github.com:odoo-ps/acme.git'), 'branch --show-current': ok('18.0-fix') }), { via: 'dir', dir: '/wt' }))
-    .toEqual({ ...REPO, isPushed: false, url: 'https://github.com/odoo-ps/acme', via: 'dir' })
+    .toEqual({ ...REPO, isPushed: false, branchUrl: '', via: 'dir' })
   expect(await readRepo(git({ 'remote get-url': ok('git@github.com:odoo-ps/acme.git'), 'branch --show-current': ok('') }), { via: 'cwd', dir: '/c' }))
-    .toEqual({ ...REPO, branch: '', isPushed: false, url: 'https://github.com/odoo-ps/acme' })
+    .toEqual({ ...REPO, branch: '', isPushed: false, branchUrl: '' })
   expect(await readRepo(git({}), { via: 'cwd', dir: '/c' })).toBeNull()
 })
 
@@ -55,7 +55,7 @@ test('one entry per source, dropped without dir nor ref', () => {
 
 test('repo given by a plugin: shown without a branch, no PR asked', () => {
   const named = namedRepo([{ source: 'a', dir: '/wt' }, { source: 'b', repo: 'bad' }, { source: 'c', repo: 'odoo-ps/acme' }])
-  expect(named).toEqual({ repo: 'odoo-ps/acme', branch: '', isPushed: false, url: 'https://github.com/odoo-ps/acme', via: 'repo' })
+  expect(named).toEqual({ repo: 'odoo-ps/acme', branch: '', isPushed: false, url: 'https://github.com/odoo-ps/acme', branchUrl: '', via: 'repo' })
   expect(namedRepo([{ source: 'a', dir: '/wt' }])).toBeNull()
   expect(commandOf({ via: 'cwd', dir: '/c' }, named)).toBeNull()
   expect(sectionsOf(null, named)[0]?.blocks).toEqual([{ type: 'rows', rows: [{ text: 'Repo', tone: 'dim', value: 'odoo-ps/acme', href: 'https://github.com/odoo-ps/acme' }] }])
@@ -82,13 +82,19 @@ test('section: row PR (link, state in its color) docked, PR #n inline', () => {
   expect(one?.inline?.blocks).toEqual([{ type: 'links', links: [{ label: 'PR #12', href: PR.url, text: 'acme #12' }] }])
   expect(sectionsOf({ ...PR, state: 'MERGED' })[0]?.blocks[0]).toEqual({ type: 'rows', rows: [{ text: 'PR', tone: 'dim', value: '#12', href: PR.url, notes: [{ text: 'Merged', tone: 'lavender' }] }] })
   expect(sectionsOf(null)).toEqual([])
-  expect(sectionsOf(PR, REPO)[0]?.blocks[0]).toEqual(one?.blocks[0])
 })
 
-test('section without a PR: row Repo, linked to the branch once pushed', () => {
+test('section: rows Repo (link to the repo), Branch (link once pushed), then PR', () => {
+  const repoRow = { text: 'Repo', tone: 'dim', value: 'odoo-ps/acme', href: REPO.url }
   const [one] = sectionsOf(null, REPO)
-  expect(one?.blocks).toEqual([{ type: 'rows', rows: [{ text: 'Repo', tone: 'dim', value: 'odoo-ps/acme', href: REPO.url }] }])
+  expect(one?.blocks).toEqual([{ type: 'rows', rows: [repoRow, { text: 'Branch', tone: 'dim', value: '18.0-fix', href: REPO.branchUrl }] }])
   expect(one?.inline?.blocks).toEqual([{ type: 'links', links: [{ label: 'acme', href: REPO.url, text: 'acme' }] }])
+  const local = sectionsOf(null, { ...REPO, isPushed: false, branchUrl: '' })[0]?.blocks[0]
+  expect(local).toEqual({ type: 'rows', rows: [repoRow, { text: 'Branch', tone: 'dim', value: '18.0-fix', valueTone: 'default' }] })
+  const [withPr] = sectionsOf(PR, REPO)
+  const prRow = { text: 'PR', tone: 'dim', value: '#12', href: PR.url, notes: [{ text: 'Approved', tone: 'success' }] }
+  expect(withPr?.blocks[0]).toEqual({ type: 'rows', rows: [repoRow, { text: 'Branch', tone: 'dim', value: '18.0-fix', href: REPO.branchUrl }, prRow] })
+  expect(withPr?.inline).toEqual(sectionsOf(PR)[0]?.inline)
 })
 
 type Answers = { prs: object[]; isAncestor: boolean; branch: string; hasOrigin?: boolean }
@@ -125,7 +131,7 @@ test('the repo and the PR of the cwd are published; gh asked again after a minut
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await settled()
   expect(state.get('github-link/pr')).toEqual({ ...PR, via: 'cwd' })
-  expect(state.get('github-link/repo')).toEqual({ ...REPO, url: 'https://github.com/odoo-ps/acme/tree/18.0-fix' })
+  expect(state.get('github-link/repo')).toEqual(REPO)
   await $.turn.complete(TURN)
   await settled()
   expect(gh()).toBe(1)
@@ -182,7 +188,7 @@ test('$.githubLink.watch after the session start: the section is drawn at once, 
   await settled()
   expect(drawn).toEqual([])
   await built.githubLink.watch({ source: 'odoo', repo: 'odoo-ps/acme' })
-  expect(drawn).toEqual(sectionsOf(null, { repo: 'odoo-ps/acme', branch: '', isPushed: false, url: 'https://github.com/odoo-ps/acme', via: 'repo' }))
+  expect(drawn).toEqual(sectionsOf(null, { repo: 'odoo-ps/acme', branch: '', isPushed: false, url: 'https://github.com/odoo-ps/acme', branchUrl: '', via: 'repo' }))
 })
 
 test('a cwd without a GitHub origin: the repo given by a plugin is published, without a PR nor gh', async ($, on) => {
@@ -195,7 +201,7 @@ test('a cwd without a GitHub origin: the repo given by a plugin is published, wi
   state.set('github-link/watches', [{ source: 'odoo', repo: 'odoo-ps/acme' }])
   await $.turn.complete(TURN)
   await settled()
-  expect(state.get('github-link/repo')).toEqual({ repo: 'odoo-ps/acme', branch: '', isPushed: false, url: 'https://github.com/odoo-ps/acme', via: 'repo' })
+  expect(state.get('github-link/repo')).toEqual({ repo: 'odoo-ps/acme', branch: '', isPushed: false, url: 'https://github.com/odoo-ps/acme', branchUrl: '', via: 'repo' })
   expect(state.get('github-link/pr') ?? null).toBeNull()
   expect(argvs.some(argv => argv[0] === 'gh')).toBe(false)
 })

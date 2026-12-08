@@ -122,6 +122,23 @@ export function sortSections(list: PanelSection[]): PanelSection[] {
   return [...list].sort((a, b) => rank(a) - rank(b) || a.order - b.order)
 }
 
+/**
+ * One docked row per label and value across the sections (Branch of side-panel, of a worktree, of github-link): the
+ * linked one is kept, else the last one; a block left without rows is dropped.
+ */
+export function withoutRepeatedRows(list: PanelSection[]): PanelSection[] {
+  const rows = list.flatMap(one => one.blocks.flatMap(block => (block.type === 'rows' ? block.rows : [])))
+  const keyOf = (row: PanelRow) => `${row.text}\n${row.value}`
+  const kept = new Map<string, PanelRow>()
+  for (const row of rows) if (!kept.get(keyOf(row))?.href || row.href) kept.set(keyOf(row), row)
+  return list.map(one => ({
+    ...one,
+    blocks: one.blocks
+      .map(block => (block.type === 'rows' ? { ...block, rows: block.rows.filter(row => kept.get(keyOf(row)) === row) } : block))
+      .filter(block => block.type !== 'rows' || block.rows.length > 0),
+  }))
+}
+
 async function readBase($: EngineInterface): Promise<void> {
   const cwd = await $.session.cwd()
   const model = await $.session.model()
@@ -304,7 +321,7 @@ export const register: Register = (on, options) => {
     const usage = await read($, usageAtom)
     const now = await $.clock.now().catch(() => Date.now())
     const shown = { hasHead: fills('head'), hasStatus: fills('status') }
-    const all = sortSections([usageSection(info, display, usage, now), baseSection(info, context, home, shown, display), ...pushed])
+    const all = withoutRepeatedRows(sortSections([usageSection(info, display, usage, now), baseSection(info, context, home, shown, display), ...pushed]))
     const column = labelColumn(all.flatMap(one => (isInline ? (one.inline?.blocks ?? []) : one.blocks)), width)
     const draw = (block: PanelBlock) => drawBlock(ui, block, isInline, width, column)
 

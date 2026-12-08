@@ -13,7 +13,7 @@ nothing. Without them, side-panel shows only the session section.
 | **collect-usage** | cost of the session and of its task, quota | `usage` (`collect_usage.py pane --json` + texts) | `usage` (order 1: `Session` row), `cost`; cost per phase read by task-status |
 | **session-labels-odoo** | Odoo session: rows `Task` (odoo.com link), `Version`, `Flow` (staging only), `Branch` (only when side-panel shows none or another); gives the worktree, else the repo of the client, to github-link | `odoo` (`odoo_labels.py state`) | `head` (order 1) |
 | **session-labels-odoo-mgr** | row `Local`: link to the local instance (personal) | `local` | `links` (order 1) |
-| **github-link** | repo + branch of the session (git), its PR (`gh`): row `PR` (number as a link, state in color), else row `Repo`; `$.githubLink.watch` | `pr`, `repo`, `watches` | `links` (order 5) |
+| **github-link** | repo + branch of the session (git), its PR (`gh`): rows `Repo`, `Branch` (link once pushed), `PR` (number as a link, state in color); `$.githubLink.watch` | `pr`, `repo`, `watches` | `links` (order 5) |
 
 The only link between plugins is the side-panel contract (`types/index.d.ts`: blocks, tones, zone names). Providers
 send JSON data, not UI. task-status and collect-usage keep a local copy of it (the part they use) in their
@@ -90,7 +90,7 @@ flowchart LR
    `task-pills`, `task-links`, `task-next` and `task-details`. Those no longer needed are removed. Done only when
    side-panel is loaded: a soft call checks it. collect-usage pushes its `collect-usage-session` section (zone `usage`) and its `usage` section (zone `cost`). Each one pushes
    again only when its sections changed.
-8. **Drawing**: side-panel sorts the sections by zone then by `order` and draws them. The `session` section reads
+8. **Drawing**: side-panel sorts the sections by zone then by `order`, keeps one docked row per label and value (the linked one, else the last: `Branch` of github-link over those of side-panel and session-labels-odoo) and draws them. The `session` section reads
    `now` at render time, so the drawing follows on its own.
 9. **Cost per phase**: task-status hears the write of `usage` and pushes its sections again without reading the task:
    amount and orchestrator (orange) / agents (lavender) bar on each phase, legend above (total of the task).
@@ -104,7 +104,7 @@ Full screen, next to the chat (order fixed by side-panel, unknown zone last):
 | `usage` | Model row (name and effort, option `showModel`), Context / 5h / 7d rows (option `showUsage`) (order 0); `Session` row: cost of the session (order 1) | side-panel, collect-usage |
 | `session` | labels (per the `showLabel<Key>` options, by default without `subject`; without `task` / `file` when a section fills `head` or `status`, without `phase` / `pass` when one fills `status`, without `subject` when the session title holds it), `Path`, `Branch`; no session title | side-panel |
 | `head` | task title (only when the session has no title), `closed` (order 0); rows `Task`, `Version`, `Flow`, `Branch` (order 1) | task-status, session-labels-odoo |
-| `links` | row `Local` (1), row `PR` and its state, else `Repo` (5); `PR` row of task-status (10, only without github-link) | session-labels-odoo-mgr, github-link, task-status |
+| `links` | row `Local` (1), rows `Repo`, `Branch`, `PR` and its state (5); `PR` row of task-status (10, only without github-link) | session-labels-odoo-mgr, github-link, task-status |
 | `status` | pills (KO, waits outside phases) and `done/total`, progress bar, cost legend, phases with dotted leaders, `×N`, wait, orchestrator / agents bar and amount | task-status |
 | `cost` | phases outside the task (dotted leaders), models without a price, error | collect-usage |
 | `next` | Next action (box) | task-status |

@@ -1,6 +1,6 @@
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { GithubPr, GithubLinkWatch, GithubRepo, PanelSection, PanelTone } from '../types'
+import type { GithubPr, GithubLinkWatch, GithubRepo, PanelLink, PanelRow, PanelSection, PanelTone } from '../types'
 
 // Read by any plugin with $.state.get({ plugin: 'github-link', key: 'pr' | 'repo' }), followed by a state.set hook.
 const PR = { plugin: 'github-link', key: 'pr' } as const
@@ -57,14 +57,14 @@ export async function readRepo(run: Runner, folder: Target): Promise<GithubRepo>
   if (!repo) return null
   const branch = (await git('branch', '--show-current')).stdout.trim()
   const isPushed = Boolean(branch) && (await git('rev-parse', '--verify', '-q', `refs/remotes/origin/${branch}`)).exitCode === 0
-  const url = isPushed ? `https://github.com/${repo}/tree/${branch}` : `https://github.com/${repo}`
-  return { repo, branch, isPushed, url, via: folder.via as 'dir' | 'cwd' }
+  const url = `https://github.com/${repo}`
+  return { repo, branch, isPushed, url, branchUrl: isPushed ? `${url}/tree/${branch}` : '', via: folder.via as 'dir' | 'cwd' }
 }
 
 /** The `repo` (`<org>/<repo>`) given by a plugin, without a branch: used when the folder has no GitHub `origin`. */
 export function namedRepo(watches: GithubLinkWatch[]): GithubRepo {
   const repo = watches.find(one => one.repo && REPO_RE.test(one.repo))?.repo
-  return repo ? { repo, branch: '', isPushed: false, url: `https://github.com/${repo}`, via: 'repo' } : null
+  return repo ? { repo, branch: '', isPushed: false, url: `https://github.com/${repo}`, branchUrl: '', via: 'repo' } : null
 }
 
 /** The gh command: the known PR, else the PRs (any state) of the branch of the repo; `null`: nothing to ask. */
@@ -199,29 +199,30 @@ const STATES: Record<string, { text: string; tone: PanelTone }> = {
   CLOSED: { text: 'Closed', tone: 'inactive' },
 }
 
-/** Row PR in the zone `links`: number (link) then its state in its color; inline: `PR #n`. Without a PR: row Repo. */
+/**
+ * Zone `links`: row Repo (link to the repo), row Branch (link to the branch once pushed), row PR (number as a link,
+ * state in its color). Inline: `PR #n`, else the repo name.
+ */
 export function sectionsOf(pr: GithubPr, repo: GithubRepo = null): PanelSection[] {
-  if (!pr) return repo ? repoSections(repo) : []
-  const state = (pr.state === 'OPEN' && STATES[pr.reviewDecision]) || STATES[pr.state] || { text: pr.state, tone: 'default' as const }
-  const text = pr.ref.replace(/^[^/]*\/(.*)#/, '$1 #') || `#${pr.number}`
+  const rows: PanelRow[] = []
+  if (repo) rows.push({ text: 'Repo', tone: 'dim', value: repo.repo, href: repo.url })
+  if (repo?.branch) rows.push({ text: 'Branch', tone: 'dim', value: repo.branch, ...(repo.branchUrl ? { href: repo.branchUrl } : { valueTone: 'default' as const }) })
+  let link: PanelLink | undefined
+  if (pr) {
+    const state = (pr.state === 'OPEN' && STATES[pr.reviewDecision]) || STATES[pr.state] || { text: pr.state, tone: 'default' as const }
+    rows.push({ text: 'PR', tone: 'dim', value: `#${pr.number}`, href: pr.url, notes: [state] })
+    link = { label: `PR #${pr.number}`, href: pr.url, text: pr.ref.replace(/^[^/]*\/(.*)#/, '$1 #') || `#${pr.number}` }
+  } else if (repo) {
+    const name = repo.repo.replace(/^[^/]*\//, '')
+    link = { label: name, href: repo.url, text: name }
+  }
+  if (!rows.length) return []
   return [{
     id: ID,
     zone: 'links',
     order: 5,
-    blocks: [{ type: 'rows', rows: [{ text: 'PR', tone: 'dim', value: `#${pr.number}`, href: pr.url, notes: [state] }] }],
-    inline: { zone: 'line', blocks: [{ type: 'links', links: [{ label: `PR #${pr.number}`, href: pr.url, text }] }] },
-  }]
-}
-
-/** Row Repo: `<org>/<repo>` linked to the branch once pushed, else to the repo; inline: the repo name. */
-function repoSections(repo: NonNullable<GithubRepo>): PanelSection[] {
-  const name = repo.repo.replace(/^[^/]*\//, '')
-  return [{
-    id: ID,
-    zone: 'links',
-    order: 5,
-    blocks: [{ type: 'rows', rows: [{ text: 'Repo', tone: 'dim', value: repo.repo, href: repo.url }] }],
-    inline: { zone: 'line', blocks: [{ type: 'links', links: [{ label: name, href: repo.url, text: name }] }] },
+    blocks: [{ type: 'rows', rows }],
+    ...(link ? { inline: { zone: 'line', blocks: [{ type: 'links', links: [link] }] } } : {}),
   }]
 }
 

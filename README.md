@@ -44,7 +44,7 @@ To make Claude work this way: [CLAUDE.md snippet](#claudemd-snippet).
 | to follow the phases of a task, what I wait for, the next action | [task-status](task-status/README.md) | phases with progress, pills, next action; task title only when the session has no name | session-labels | CLI `task-status`, skill, `/task` |
 | the cost of my sessions and tasks (€ API, % of the weekly quota, € of subscription), reports | [collect-usage](collect-usage/README.md) | cost of the session / task, per phase, main conversation / agents | session-labels, task-status | CLI `collect-usage` |
 | not to lose the bases above (uninstall, new machine) | [plugin-backup](plugin-backup/README.md) | - | - | CLI `plugin-backup` |
-| the GitHub repo and PR of the session | [github-link](github-link/README.md) | `PR` row (link, state in color), else `Repo` row; with task-status, the review phases follow it | the `gh` program | - |
+| the GitHub repo and PR of the session | [github-link](github-link/README.md) | rows `Repo`, `Branch` (links), `PR` (link, state in color); with task-status, the review phases follow it | the `gh` program | - |
 | Odoo PS sessions recognized by their name or folder: client, task, version, branch, odoo.com link | [session-labels-odoo](session-labels-odoo/README.md) | rows of the task: odoo.com link, version, flow, branch | session-labels | - |
 | the phases of an Odoo PS client task | [task-status-odoo-ps](task-status-odoo-ps/README.md) | PS phases | task-status | - |
 | to be called MGR (then: the link to the local Odoo instance of the session, through MGR's own helper scripts) | [session-labels-odoo-mgr](session-labels-odoo-mgr/README.md) | local URL | session-labels-odoo | - |
@@ -84,7 +84,7 @@ Docked pane (beside the chat):
 ├─ head ────────────────────────────────────────────────┤
 │ ‹ Task, Version, Flow ›   session-labels-odoo, task-status
 ├─ links ───────────────────────────────────────────────┤
-│ ‹ Local, PR ›             session-labels-odoo-mgr, github-link
+│ ‹ Local, Repo, Branch, PR › session-labels-odoo-mgr, github-link
 ├─ status ──────────────────────────────────────────────┤
 │ ‹ pills, bar, phases with cost ›   task-status (+ collect-usage)
 ├─ cost ────────────────────────────────────────────────┤
