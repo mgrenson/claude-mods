@@ -44,7 +44,7 @@ To make Claude work this way: [CLAUDE.md snippet](#claudemd-snippet).
 | to follow the phases of a task, what I wait for, the next action | [task-status](task-status/README.md) | phases with progress, pills, next action; task title only when the session has no name | session-labels | CLI `task-status`, skill, `/task` |
 | the cost of my sessions and tasks (€ API, % of the weekly quota, € of subscription), reports | [collect-usage](collect-usage/README.md) | cost of the session / task, per phase, main conversation / agents | session-labels, task-status | CLI `collect-usage` |
 | not to lose the bases above (uninstall, new machine) | [plugin-backup](plugin-backup/README.md) | - | - | CLI `plugin-backup` |
-| the state of the GitHub PR of the session | [github-link](github-link/README.md) | `PR` row (link, state in color); with task-status, the review phases follow it | the `gh` program | - |
+| the GitHub repo and PR of the session | [github-link](github-link/README.md) | `PR` row (link, state in color), else `Repo` row; with task-status, the review phases follow it | the `gh` program | - |
 | Odoo PS sessions recognized by their name or folder: client, task, version, branch, odoo.com link | [session-labels-odoo](session-labels-odoo/README.md) | rows of the task: odoo.com link, version, flow, branch | session-labels | - |
 | the phases of an Odoo PS client task | [task-status-odoo-ps](task-status-odoo-ps/README.md) | PS phases | task-status | - |
 | to be called MGR (then: the link to the local Odoo instance of the session, through MGR's own helper scripts) | [session-labels-odoo-mgr](session-labels-odoo-mgr/README.md) | local URL | session-labels-odoo | - |
@@ -242,7 +242,7 @@ flowchart LR
     TS["task-status<br/>pane"]
     TSO["task-status-odoo-ps"]
     CU["collect-usage<br/>usage"]
-    GH["github-link<br/>pr, watches"]
+    GH["github-link<br/>pr, repo, watches"]
     SP["side-panel<br/>sections, base"]
     PB["plugin-backup<br/>register"]
 
@@ -289,7 +289,7 @@ Contract and queries: [session-labels README, "Contract for readers"](session-la
 | `{collect-usage, usage}` | collect-usage | cost of the session, of its task, per phase (orchestrator / agents), texts | task-status |
 | `{session-labels-odoo, odoo}` | session-labels-odoo | `{client, taskId, version, flow, worktree, branch, links}` | session-labels-odoo-mgr |
 | `{session-labels-odoo-mgr, local}` | session-labels-odoo-mgr | `{url}` of the local instance | - |
-| `{github-link, pr}`, `{github-link, watches}` | github-link | PR followed, watch requests | task-status |
+| `{github-link, pr}`, `{github-link, repo}`, `{github-link, watches}` | github-link | PR followed, repo + branch of the folder, watch requests | task-status (`pr`) |
 | `{side-panel, sections}`, `{side-panel, base}` | side-panel | sections pushed, cwd / branch / model (id, name, effort) | side-panel; session-labels-odoo (`base`: branch shown) |
 | `{side-panel, usage}` | side-panel | `{tokens, window, percent, limits}`: context now, quotas 5h / 7d `{kind, percent, resetsAt}` (from `$.session.usage()`) | side-panel |
 

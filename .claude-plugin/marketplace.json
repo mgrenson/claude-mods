@@ -43,7 +43,7 @@
     {
       "name": "github-link",
       "source": "./github-link",
-      "description": "State of the GitHub PR of the session (gh pr view) in $.state, followed for other plugins through $.githubLink.watch, shown in side-panel"
+      "description": "GitHub repo and branch of the session (git) and state of its PR (gh) in $.state, followed for other plugins through $.githubLink.watch, shown in side-panel"
     },
     {
       "name": "plugin-backup",

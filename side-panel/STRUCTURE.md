@@ -13,7 +13,7 @@ nothing. Without them, side-panel shows only the session section.
 | **collect-usage** | cost of the session and of its task, quota | `usage` (`collect_usage.py pane --json` + texts) | `usage` (order 1: `Session` row), `cost`; cost per phase read by task-status |
 | **session-labels-odoo** | Odoo session: rows `Task` (odoo.com link), `Version`, `Flow` (staging only), `Branch` (only when side-panel shows none or another); gives the worktree to github-link | `odoo` (`odoo_labels.py state`) | `head` (order 1) |
 | **session-labels-odoo-mgr** | row `Local`: link to the local instance (personal) | `local` | `links` (order 1) |
-| **github-link** | PR of the session (`gh pr view`): row `PR` (number as a link, state in color); `$.githubLink.watch` | `pr`, `watches` | `links` (order 5) |
+| **github-link** | repo + branch of the session (git), its PR (`gh`): row `PR` (number as a link, state in color), else row `Repo`; `$.githubLink.watch` | `pr`, `repo`, `watches` | `links` (order 5) |
 
 The only link between plugins is the side-panel contract (`types/index.d.ts`: blocks, tones, zone names). Providers
 send JSON data, not UI. task-status and collect-usage keep a local copy of it (the part they use) in their
@@ -104,7 +104,7 @@ Full screen, next to the chat (order fixed by side-panel, unknown zone last):
 | `usage` | Model row (name and effort, option `showModel`), Context / 5h / 7d rows (option `showUsage`) (order 0); `Session` row: cost of the session (order 1) | side-panel, collect-usage |
 | `session` | labels (per the `showLabel<Key>` options, by default without `subject`; without `task` / `file` when a section fills `head` or `status`, without `phase` / `pass` when one fills `status`, without `subject` when the session title holds it), `Path`, `Branch`; no session title | side-panel |
 | `head` | task title (only when the session has no title), `closed` (order 0); rows `Task`, `Version`, `Flow`, `Branch` (order 1) | task-status, session-labels-odoo |
-| `links` | row `Local` (1), row `PR` and its state (5); `PR` row of task-status (10, only without github-link) | session-labels-odoo-mgr, github-link, task-status |
+| `links` | row `Local` (1), row `PR` and its state, else `Repo` (5); `PR` row of task-status (10, only without github-link) | session-labels-odoo-mgr, github-link, task-status |
 | `status` | pills (KO, waits outside phases) and `done/total`, progress bar, cost legend, phases with dotted leaders, `×N`, wait, orchestrator / agents bar and amount | task-status |
 | `cost` | phases outside the task (dotted leaders), models without a price, error | collect-usage |
 | `next` | Next action (box) | task-status |

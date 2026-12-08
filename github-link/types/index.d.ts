@@ -1,9 +1,10 @@
-/** A PR followed for a plugin: `ref` (`<org>/<repo>#<n>`) first, else the open PR of the branch of `dir`. */
+/** A PR followed for a plugin: `ref` (`<org>/<repo>#<n>`) first, else the PR of the branch of `dir` (also the folder of `repo`). */
 export type GithubLinkWatch = { source: string; dir?: string; ref?: string }
 
 /**
- * What github-link publishes: the PR of the session (`gh pr view`), `null` without one.
+ * What github-link publishes: the PR of the session, `null` without one.
  * `via`: what found it (`ref` given by a plugin, branch of a `dir` given by a plugin, else branch of the cwd).
+ * Found by branch: the open one, else the newest closed / merged one whose head holds the local HEAD.
  */
 export type GithubPr = {
   ref: string
@@ -13,6 +14,12 @@ export type GithubPr = {
   reviewDecision: '' | 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED'
   via: 'ref' | 'dir' | 'cwd'
 } | null
+
+/**
+ * Repo of the folder of the session (`dir` given by a plugin, else the cwd), read from git without network; `null` without
+ * a GitHub `origin`. `branch`: `''` when detached; `url`: the branch once pushed (`origin/<branch>` known), else the repo.
+ */
+export type GithubRepo = { repo: string; branch: string; isPushed: boolean; url: string; via: 'dir' | 'cwd' } | null
 
 /**
  * Called softly by any plugin, without a dependency: `try { await $.githubLink.watch({ source: 'me', dir }) } catch {}`.
@@ -43,6 +50,6 @@ declare module 'claude-code' {
     }
   }
   interface PluginState {
-    'github-link': { pr: GithubPr; watches: GithubLinkWatch[] }
+    'github-link': { pr: GithubPr; repo: GithubRepo; watches: GithubLinkWatch[] }
   }
 }

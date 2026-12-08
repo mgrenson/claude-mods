@@ -1,12 +1,15 @@
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { GithubPr, GithubLinkWatch, PanelSection, PanelTone } from '../types'
+import type { GithubPr, GithubLinkWatch, GithubRepo, PanelSection, PanelTone } from '../types'
 
-// Read by any plugin with $.state.get({ plugin: 'github-link', key: 'pr' }), followed by a state.set hook.
+// Read by any plugin with $.state.get({ plugin: 'github-link', key: 'pr' | 'repo' }), followed by a state.set hook.
 const PR = { plugin: 'github-link', key: 'pr' } as const
+const REPO = { plugin: 'github-link', key: 'repo' } as const
 const WATCHES = { plugin: 'github-link', key: 'watches' } as const
 const FIELDS = 'number,url,state,reviewDecision'
+const LIST_FIELDS = `${FIELDS},headRefOid,isCrossRepository`
 const REF_RE = /^([\w.-]+\/[\w.-]+)#(\d+)$/
+const REMOTE_RE = /^(?:git@github\.com:|ssh:\/\/git@github\.com\/|https:\/\/(?:[^@/]+@)?github\.com\/)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/
 // gh is asked at most once a minute for the same target (a turn, the timer).
 const TTL_MS = 60_000
 const ID = 'github-link'
@@ -19,51 +22,128 @@ let lastRead = { target: '', at: 0 }
 let pushedJson = ''
 let isTicking = false
 
-type Target = { via: 'ref' | 'dir' | 'cwd'; ref?: string; dir?: string }
+type Via = 'ref' | 'dir' | 'cwd'
+type Target = { via: Via; ref?: string; dir?: string }
+type Run = { exitCode: number; stdout: string }
+type Runner = (argv: string[], options: { timeoutMs: number; cwd?: string }) => Promise<Run>
+type Listed = { number: number; url: string; state: 'OPEN' | 'CLOSED' | 'MERGED'; reviewDecision?: string; headRefOid?: string; isCrossRepository?: boolean }
 
 /** `ref` of a plugin first, else the `dir` of a plugin, else the cwd. */
 export function targetOf(watches: GithubLinkWatch[], cwd: string): Target {
   const ref = watches.find(one => one.ref && REF_RE.test(one.ref))?.ref
   if (ref) return { via: 'ref', ref }
+  return folderOf(watches, cwd)
+}
+
+/** The folder of the session: the `dir` of a plugin, else the cwd. */
+export function folderOf(watches: GithubLinkWatch[], cwd: string): Target {
   const dir = watches.find(one => one.dir)?.dir
   return dir ? { via: 'dir', dir } : { via: 'cwd', dir: cwd }
 }
 
-/** The PR of a gh answer; one found by branch counts only while open. `undefined`: gh failed on a known PR (keep the state). */
-export function prOf(target: Target, run: { exitCode: number; stdout: string }): GithubPr | undefined {
-  if (run.exitCode !== 0) return target.via === 'ref' ? undefined : null
+/** `<org>/<repo>` of a GitHub remote (ssh or https), else `''`. */
+export function repoOf(remote: string): string {
+  return REMOTE_RE.exec(remote.trim())?.[1] ?? ''
+}
+
+/** Repo and branch of a folder, from git only (no network); `null` without a GitHub `origin`. */
+export async function readRepo(run: Runner, folder: Target): Promise<GithubRepo> {
+  const git = (...args: string[]) => run(['git', '-C', folder.dir!, ...args], { timeoutMs: 5_000 }).catch(() => NO_RUN)
+  const remote = await git('remote', 'get-url', 'origin')
+  const repo = remote.exitCode === 0 ? repoOf(remote.stdout) : ''
+  if (!repo) return null
+  const branch = (await git('branch', '--show-current')).stdout.trim()
+  const isPushed = Boolean(branch) && (await git('rev-parse', '--verify', '-q', `refs/remotes/origin/${branch}`)).exitCode === 0
+  const url = isPushed ? `https://github.com/${repo}/tree/${branch}` : `https://github.com/${repo}`
+  return { repo, branch, isPushed, url, via: folder.via as 'dir' | 'cwd' }
+}
+
+/** The gh command: the known PR, else the PRs (any state) of the branch of the repo; `null`: nothing to ask. */
+export function commandOf(target: Target, repo: GithubRepo): { argv: string[]; options: { timeoutMs: number } } | null {
+  const m = target.ref ? REF_RE.exec(target.ref) : null
+  if (m) return { argv: ['gh', 'pr', 'view', m[2]!, '-R', m[1]!, '--json', FIELDS], options: { timeoutMs: 20_000 } }
+  if (!repo?.branch) return null
+  return { argv: ['gh', 'pr', 'list', '-R', repo.repo, '--head', repo.branch, '--state', 'all', '--limit', '10', '--json', LIST_FIELDS], options: { timeoutMs: 20_000 } }
+}
+
+function toPr(data: Listed, via: Via): NonNullable<GithubPr> {
+  const repo = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\//.exec(data.url)?.[1]
+  const reviewDecision = (data.reviewDecision ?? '') as NonNullable<GithubPr>['reviewDecision']
+  return { ref: repo ? `${repo}#${data.number}` : '', number: data.number, url: data.url, state: data.state, reviewDecision, via }
+}
+
+/**
+ * The PR of a gh answer. By ref: the PR as is; `undefined` when gh failed (keep the state).
+ * By branch (newest first): the open one, else the newest closed / merged one, to be confirmed by `isCurrent`
+ * (its head holds the local HEAD: a reused branch does not bring back an old PR).
+ */
+export function prOf(target: Target, run: Run): { pr: GithubPr | undefined; headRefOid?: string } {
+  const failed = target.via === 'ref' ? undefined : null
+  if (run.exitCode !== 0) return { pr: failed }
   try {
-    const data = JSON.parse(run.stdout) as { number: number; url: string; state: 'OPEN' | 'CLOSED' | 'MERGED'; reviewDecision?: string }
-    const repo = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\//.exec(data.url)?.[1]
-    if (target.via !== 'ref' && data.state !== 'OPEN') return null
-    const reviewDecision = (data.reviewDecision ?? '') as NonNullable<GithubPr>['reviewDecision']
-    return { ref: repo ? `${repo}#${data.number}` : '', number: data.number, url: data.url, state: data.state, reviewDecision, via: target.via }
+    if (target.via === 'ref') return { pr: toPr(JSON.parse(run.stdout) as Listed, 'ref') }
+    const list = (JSON.parse(run.stdout) as Listed[]).filter(one => !one.isCrossRepository)
+    const found = list.find(one => one.state === 'OPEN') ?? list[0]
+    if (!found) return { pr: null }
+    return { pr: toPr(found, target.via), ...(found.state === 'OPEN' ? {} : { headRefOid: found.headRefOid ?? '' }) }
   } catch {
-    return target.via === 'ref' ? undefined : null
+    return { pr: failed }
   }
 }
 
-/** The gh command of a target: the known PR, else the PR of the branch checked out in its folder. */
-export function commandOf(target: Target): { argv: string[]; options: { timeoutMs: number; cwd?: string } } {
-  const m = target.ref ? REF_RE.exec(target.ref) : null
-  if (m) return { argv: ['gh', 'pr', 'view', m[2]!, '-R', m[1]!, '--json', FIELDS], options: { timeoutMs: 20_000 } }
-  return { argv: ['gh', 'pr', 'view', '--json', FIELDS], options: { timeoutMs: 20_000, cwd: target.dir } }
+// No gh / git: like a failure.
+const NO_RUN: Run = { exitCode: 127, stdout: '' }
+
+// What read needs of the engine: closures, since the engine of engine.create (beneath) cannot be passed as is.
+type Ops = {
+  run: Runner
+  cwd: () => Promise<string>
+  now: () => Promise<number>
+  watches: () => Promise<unknown>
+  pr: { get: () => Promise<unknown>; set: (value: GithubPr) => Promise<unknown> }
+  repo: { get: () => Promise<unknown>; set: (value: GithubRepo) => Promise<unknown> }
 }
 
-// No gh: like a failure.
-const NO_RUN = { exitCode: 127, stdout: '' }
-
-async function readPr($: EngineInterface, target: Target): Promise<GithubPr | undefined> {
-  const command = commandOf(target)
-  const run = await $.process.run(command.argv, command.options).catch(() => NO_RUN)
-  return prOf(target, run)
+function opsOf($: EngineInterface): Ops {
+  return {
+    run: (argv, options) => $.process.run(argv, options),
+    cwd: () => $.session.cwd(),
+    now: () => $.clock.now(),
+    watches: async () => (await $.state.get(WATCHES)).value,
+    pr: { get: async () => (await $.state.get(PR)).value, set: value => $.state.set(PR, value) },
+    repo: { get: async () => (await $.state.get(REPO)).value, set: value => $.state.set(REPO, value) },
+  }
 }
 
-async function readWatches($: EngineInterface): Promise<GithubLinkWatch[]> {
-  return ((await $.state.get(WATCHES)).value ?? []) as GithubLinkWatch[]
+/** Repo of the folder (always, local) and PR (gh, at most once per TTL for the same target and branch, unless forced). */
+async function read(ops: Ops, isForced: boolean): Promise<void> {
+  const watches = ((await ops.watches()) ?? []) as GithubLinkWatch[]
+  const cwd = await ops.cwd()
+  const folder = folderOf(watches, cwd)
+  const repo = await readRepo(ops.run, folder)
+  await setIfChanged(ops.repo, repo)
+  const target = targetOf(watches, cwd)
+  const key = JSON.stringify([target, repo?.repo, repo?.branch])
+  const at = await ops.now()
+  if (!isForced && key === lastRead.target && at - lastRead.at < TTL_MS) return
+  lastRead = { target: key, at }
+  const command = commandOf(target, repo)
+  if (!command) return setIfChanged(ops.pr, null)
+  const answer = prOf(target, await ops.run(command.argv, command.options).catch(() => NO_RUN))
+  let pr = answer.pr
+  if (pr && answer.headRefOid !== undefined) {
+    const oid = answer.headRefOid
+    const isCurrent = Boolean(oid) && (await ops.run(['git', '-C', folder.dir!, 'merge-base', '--is-ancestor', 'HEAD', oid], { timeoutMs: 5_000 }).catch(() => NO_RUN)).exitCode === 0
+    if (!isCurrent) pr = null
+  }
+  if (pr !== undefined) await setIfChanged(ops.pr, pr)
 }
 
-/** Asks gh (at most once per TTL for the same target, unless forced), publishes the PR when it changed, pushes its section. */
+async function setIfChanged<T>(one: { get: () => Promise<unknown>; set: (value: T) => Promise<unknown> }, value: T): Promise<void> {
+  if (JSON.stringify((await one.get()) ?? null) !== JSON.stringify(value)) await one.set(value)
+}
+
+/** Reads the repo and the PR, then pushes the section. */
 export async function refresh($: EngineInterface, isForced = false): Promise<void> {
   if (isReading) {
     isAgain = true
@@ -75,20 +155,12 @@ export async function refresh($: EngineInterface, isForced = false): Promise<voi
     let isForcedNow = isForced
     do {
       isAgain = false
-      const target = targetOf(await readWatches($), await $.session.cwd())
-      const key = JSON.stringify(target)
-      const at = await $.clock.now()
-      if (isForcedNow || key !== lastRead.target || at - lastRead.at >= TTL_MS) {
-        lastRead = { target: key, at }
-        const pr = await readPr($, target)
-        const previous = (await $.state.get(PR)).value
-        if (pr !== undefined && JSON.stringify(previous ?? null) !== JSON.stringify(pr)) await $.state.set(PR, pr)
-      }
+      await read(opsOf($), isForcedNow)
       isForcedNow = isForcedAgain
       isForcedAgain = false
     } while (isAgain)
     // pushed even when not read again: a PR read by $.githubLink.watch (it cannot reach side-panel itself)
-    await push($, sectionsOf(((await $.state.get(PR)).value ?? null) as GithubPr))
+    await push($, sectionsOf(((await $.state.get(PR)).value ?? null) as GithubPr, ((await $.state.get(REPO)).value ?? null) as GithubRepo))
   } finally {
     isReading = false
   }
@@ -114,9 +186,9 @@ const STATES: Record<string, { text: string; tone: PanelTone }> = {
   CLOSED: { text: 'Closed', tone: 'inactive' },
 }
 
-/** Row PR in the zone `links`: number (link) then its state in its color; inline: `PR #n`. */
-export function sectionsOf(pr: GithubPr): PanelSection[] {
-  if (!pr) return []
+/** Row PR in the zone `links`: number (link) then its state in its color; inline: `PR #n`. Without a PR: row Repo. */
+export function sectionsOf(pr: GithubPr, repo: GithubRepo = null): PanelSection[] {
+  if (!pr) return repo ? repoSections(repo) : []
   const state = (pr.state === 'OPEN' && STATES[pr.reviewDecision]) || STATES[pr.state] || { text: pr.state, tone: 'default' as const }
   const text = pr.ref.replace(/^[^/]*\/(.*)#/, '$1 #') || `#${pr.number}`
   return [{
@@ -125,6 +197,18 @@ export function sectionsOf(pr: GithubPr): PanelSection[] {
     order: 5,
     blocks: [{ type: 'rows', rows: [{ text: 'PR', tone: 'dim', value: `#${pr.number}`, href: pr.url, notes: [state] }] }],
     inline: { zone: 'line', blocks: [{ type: 'links', links: [{ label: `PR #${pr.number}`, href: pr.url, text }] }] },
+  }]
+}
+
+/** Row Repo: `<org>/<repo>` linked to the branch once pushed, else to the repo; inline: the repo name. */
+function repoSections(repo: NonNullable<GithubRepo>): PanelSection[] {
+  const name = repo.repo.replace(/^[^/]*\//, '')
+  return [{
+    id: ID,
+    zone: 'links',
+    order: 5,
+    blocks: [{ type: 'rows', rows: [{ text: 'Repo', tone: 'dim', value: repo.repo, href: repo.url }] }],
+    inline: { zone: 'line', blocks: [{ type: 'links', links: [{ label: name, href: repo.url, text: name }] }] },
   }]
 }
 
@@ -152,19 +236,20 @@ function tick($: EngineInterface): void {
 export const register: Register = on => {
   on('engine.create', async ($, e, next) => {
     const beneath = await next(e)
-    // The watches changed: gh is asked now (the section follows at the next refresh of the module).
+    // The watches changed: git and gh are asked now (the section follows at the next refresh of the module).
     const watch = async (args: GithubLinkWatch) => {
       const list = ((await beneath.state.get(WATCHES)).value ?? []) as GithubLinkWatch[]
       const changed = withWatch(list, args)
       if (JSON.stringify(changed) === JSON.stringify(list)) return
       await beneath.state.set(WATCHES, changed)
-      const target = targetOf(changed, await beneath.session.cwd())
-      const command = commandOf(target)
-      lastRead = { target: JSON.stringify(target), at: await beneath.clock.now() }
-      const pr = prOf(target, await beneath.process.run(command.argv, command.options).catch(() => NO_RUN))
-      if (pr === undefined) return
-      const previous = (await beneath.state.get(PR)).value
-      if (JSON.stringify(previous ?? null) !== JSON.stringify(pr)) await beneath.state.set(PR, pr)
+      await read({
+        run: (argv, options) => beneath.process.run(argv, options),
+        cwd: () => beneath.session.cwd(),
+        now: () => beneath.clock.now(),
+        watches: async () => (await beneath.state.get(WATCHES)).value,
+        pr: { get: async () => (await beneath.state.get(PR)).value, set: value => beneath.state.set(PR, value) },
+        repo: { get: async () => (await beneath.state.get(REPO)).value, set: value => beneath.state.set(REPO, value) },
+      }, true)
     }
     return { ...beneath, githubLink: { watch } }
   })
