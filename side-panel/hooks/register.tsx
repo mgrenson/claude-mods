@@ -617,34 +617,53 @@ function cells(text: string): number {
  * Rows `text  notes  ━━━━━━━━━━ ········ value`. With bars, they all start on one column (after the widest text)
  * and have one width (`isScaled`: their length follows their total, the largest one full): their tones split the
  * item (orchestrator / agents), its amount is the value. The dots fill the rest of the row, from that column too.
+ * Notes that do not fit on their row (bar, value and one dot kept) go on the next line, under the text, wrapped.
  */
 function leaderItems(ui: Ui, items: PanelItem[], width: number, isScaled = false): RenderElement {
   const { Box, Text } = ui
   const GAP = 2 // between the text and each note, and before the bar column
-  const left = (item: PanelItem) => cells(itemText(item)) + (item.notes ?? []).reduce((sum, note) => sum + GAP + cells(note.text), 0)
+  const MIN_BAR = 4 // bar cells kept when deciding whether the notes fit on the row
+  const label = (item: PanelItem) => cells(itemText(item))
+  const notesCells = (item: PanelItem) => (item.notes ?? []).reduce((sum, note) => sum + GAP + cells(note.text), 0)
   const valueCells = (item: PanelItem) => (item.value ? cells(item.value) + 1 : 0)
   const sum = (item: PanelItem) => (item.bar ?? []).reduce((total, seg) => total + seg.value, 0)
   const hasBars = items.some(item => sum(item) > 0)
-  const column = hasBars ? Math.max(...items.map(left)) + GAP : 0
+  const maxValue = Math.max(0, ...items.map(valueCells))
+  const reserved = (hasBars ? GAP + MIN_BAR + 1 : 1) + maxValue + 1
+  const isInlineNotes = (item: PanelItem) => label(item) + notesCells(item) + reserved <= width
+  const left = (item: PanelItem) => Math.min(width, label(item) + (isInlineNotes(item) ? notesCells(item) : 0))
+  const column = hasBars ? Math.min(width, Math.max(...items.map(left)) + GAP) : 0
   // At most BAR_CELLS, half of the room left at most: the dots stay visible.
-  const barCells = hasBars ? Math.min(BAR_CELLS, Math.floor((width - column - Math.max(...items.map(valueCells))) / 2)) : 0
+  const barCells = hasBars ? Math.max(0, Math.min(BAR_CELLS, Math.floor((width - column - maxValue) / 2))) : 0
   const largest = Math.max(0, ...items.map(sum))
+  const noteText = (note: PanelText) => <Text {...textProps({ tone: 'dim', ...note })}>{note.text}</Text>
   return (
     <Box flexDirection="column">
       {items.map(item => {
+        const isInline = isInlineNotes(item)
         const pad = hasBars ? Math.max(1, column - left(item)) : 1
         const cellsOf = isScaled ? Math.max(1, Math.round((sum(item) / largest) * barCells)) : barCells
         const shown = barCells > 0 && sum(item) > 0
         const dots = Math.max(0, width - left(item) - pad - (shown ? cellsOf + 1 : 0) - valueCells(item))
+        const below = isInline ? [] : (item.notes ?? [])
         return (
-          <Box flexDirection="row">
-            <Text {...textProps(item)}>{itemText(item)}</Text>
-            {(item.notes ?? []).map(note => <Text {...textProps({ tone: 'dim', ...note })}>{`${' '.repeat(GAP)}${note.text}`}</Text>)}
-            <Text>{' '.repeat(pad)}</Text>
-            {shown && bar(ui, item.bar!, sum(item), cellsOf)}
-            {shown && <Text> </Text>}
-            <Text color="inactive">{'·'.repeat(dots)}</Text>
-            {item.value && <Text dimColor>{` ${item.value}`}</Text>}
+          <Box flexDirection="column">
+            <Box flexDirection="row" width={width} overflow="hidden">
+              <Box flexShrink={0} width={Math.min(width, label(item))}>
+                <Text {...textProps(item)} wrap="truncate-end">{itemText(item)}</Text>
+              </Box>
+              {isInline && (item.notes ?? []).map(note => <Text {...textProps({ tone: 'dim', ...note })}>{`${' '.repeat(GAP)}${note.text}`}</Text>)}
+              <Text>{' '.repeat(pad)}</Text>
+              {shown && bar(ui, item.bar!, sum(item), cellsOf)}
+              {shown && <Text> </Text>}
+              <Text color="inactive">{'·'.repeat(dots)}</Text>
+              {item.value && <Text dimColor>{` ${item.value}`}</Text>}
+            </Box>
+            {below.length > 0 && (
+              <Box flexDirection="row" flexWrap="wrap" columnGap={GAP} paddingLeft={item.icon ? 2 : 0} width={width}>
+                {below.map(noteText)}
+              </Box>
+            )}
           </Box>
         )
       })}

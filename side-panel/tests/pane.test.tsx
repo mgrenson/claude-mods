@@ -213,6 +213,30 @@ test('leaders fill each row up to the value; bars share one column and one width
   await ui.unmount()
 })
 
+test('leaders: a note too long for its row goes below the text, the column ignores it', async ($, on) => {
+  const wait = 'Waiting réponse BA : analytique des factures créées depuis un projet API (bug 1)'
+  engine(on, CONTEXT, [], [{
+    id: 'task-status',
+    zone: 'status',
+    order: 0,
+    blocks: [{
+      type: 'items',
+      leaders: true,
+      items: [
+        { icon: '✓', text: 'Brainstorming', value: '2 $', bar: [{ value: 1, tone: 'accent' }] },
+        { icon: '◆', text: 'Implementation', value: '36.28 $', notes: [{ text: wait, tone: 'warning' }], bar: [{ value: 4, tone: 'accent' }] },
+        { icon: '○', text: 'Local validation' },
+      ],
+    }],
+  }])
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  // Labels whole; column = '○ Local validation' (18) + 2 = 20; bars 10; values 8 -> dots 60 - 20 - 11 - 4 = 25, 60 - 20 - 11 - 8 = 21, 60 - 20 = 40
+  for (const text of ['✓ Brainstorming', '◆ Implementation', '○ Local validation']) expect(await ui.find({ type: 'Text', text })).toBeTruthy()
+  expect((await ui.findAll({ type: 'Text', text: /^·+$/ })).map(one => one.text.length)).toEqual([25, 21, 40])
+  expect((await ui.find({ type: 'Text', text: wait }))?.text).toBe(wait)
+  await ui.unmount()
+})
+
 // Two items with bars (4 / 1), docked: lengths of the bars and of the dots.
 function scaled(barScale?: 'amount'): PanelSection {
   return {
