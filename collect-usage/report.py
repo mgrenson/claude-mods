@@ -1,6 +1,10 @@
 """Usage totals of the base over a period (alias collect-usage).
 
-Usage: collect_usage.py report [PERIOD] [--by KEYS] [--project PATHS] [--json]
+Usage: collect_usage.py report [PROJECT...] [PERIOD] [--by KEYS] [--project PATHS] [--json]
+
+Project (none = all): the report is placed in it and shows the level below (key item): its sub-projects
+(ending in /), its tasks and "PROJECT (direct)" for its cost without task. PROJECT may be shortened to its last
+segments when unique (bozar -> odoo/bozar). With --by, PROJECT only filters (like --project).
 
 Period (local days, bounds included; none = everything):
   --since DAY         from DAY to today
@@ -10,7 +14,8 @@ Period (local days, bounds included; none = everything):
   DAY = YYYY-MM-DD or YYYYMMDD, MONTH = YYYY-MM or YYYYMM
 
 Grouping and filter:
-  --by KEYS           comma separated, default project:
+  --by KEYS           comma separated, default item:
+                        item         level below the projects in argument (see above)
                         project[:N]  label project of the session (session-labels), or the parent of its
                                      label task when that one is under it (perso/x/y/<task> -> perso/x/y),
                                      first N levels only
@@ -30,7 +35,10 @@ Amounts (prices.yaml):
   (last ratio measured, meta quota.ratio)
 
 Examples:
-  collect-usage --week
+  collect-usage
+  collect-usage odoo --month 2026-11
+  collect-usage bozar --week
+  collect-usage claude-mods --by item,month
   collect-usage --month 2026-11 --by project:2,file
   collect-usage --since 2026-11-01 --by week --project odoo
   collect-usage --month --unassigned
@@ -46,7 +54,7 @@ import dispatch
 import export
 import store
 
-KEYS = ["project", "task", "file", "phase", "model", "agent", "day", "week", "month"]
+KEYS = ["item", "project", "task", "file", "phase", "model", "agent", "day", "week", "month"]
 # agent of a call: '' -> main, '<type>:<id>' -> type, '_hidden' kept, id without type -> agent
 AGENT = ("CASE WHEN a.agent = '' THEN 'main' WHEN a.agent = '_hidden' THEN '_hidden' WHEN instr(a.agent, ':') > 1 "
          "THEN substr(a.agent, 1, instr(a.agent, ':') - 1) ELSE 'agent' END")
@@ -60,7 +68,7 @@ def parse_by(text):
     for part in filter(None, (p.strip() for p in text.split(","))):
         name, _sep, depth = part.partition(":")
         if name not in KEYS or (depth and (name != "project" or not depth.isdigit() or int(depth) < 1)):
-            raise ValueError(f"unknown key {part!r} (keys: project[:N], {', '.join(KEYS[1:])})")
+            raise ValueError(f"unknown key {part!r} (keys: item, project[:N], {', '.join(KEYS[2:])})")
         result.append((name, int(depth) if depth else None))
     if not result:
         raise ValueError("--by needs at least one key")
@@ -107,7 +115,38 @@ def project_of(project, task):
     return parent if parent and (not project or parent.startswith(project + "/")) else project
 
 
-def value(name, depth, day, project, path, phase, model, agent="", task=""):
+def item(project, task, paths):
+    """Return the item of a call under the paths: its task or (direct) when its project is one of them, else the
+    sub-project one level below (ending in /); "<path> (direct)" without task; at the root (no paths) the family, (none) without project."""
+    base = max((p for p in paths if project == p or project.startswith(p + "/")), key=len, default="")
+    if project == base:
+        return (task or f"{base} (direct)") if base else NONE
+    rest = project[len(base) + 1:] if base else project
+    return f"{base}/{rest.split('/')[0]}/" if base else rest.split("/")[0] + "/"
+
+
+def resolve(conn, names):
+    """Return the project paths of the PROJECT arguments: a path or prefix of a known project as is, else the unique
+    known project ending with it; ValueError when unknown or ambiguous."""
+    known = set()
+    for project, task in conn.execute("SELECT DISTINCT project, task FROM attributed"):
+        parts = project_of(project, task).split("/")
+        known.update("/".join(parts[:i]) for i in range(1, len(parts) + 1) if parts[0])
+    result = []
+    for name in parse_projects(",".join(names)):
+        if name not in known:
+            found = sorted(k for k in known if k.endswith("/" + name))
+            if len(found) != 1:
+                raise ValueError(f"ambiguous project {name!r}: {', '.join(found)}" if found
+                                 else f"unknown project {name!r}")
+            name = found[0]
+        result.append(name)
+    return result
+
+
+def value(name, depth, day, project, path, phase, model, agent="", task="", paths=()):
+    if name == "item":
+        return item(project, task, paths)
     if name == "project":
         return "/".join(project.split("/")[:depth]) if project else NONE
     if name == "task":
@@ -152,7 +191,7 @@ def collect(conn, since, until, by, paths=()):
                 shares[path] = dispatch.targets(path)
             parts = dispatch.split(counters, shares[path]) if shares[path] else parts
         for part, values in parts.items():
-            keys = tuple(value(name, depth, day, project, path, part, model, kind, task) for name, depth in by)
+            keys = tuple(value(name, depth, day, project, path, part, model, kind, task, paths) for name, depth in by)
             for target in groups.setdefault(keys, ({}, {}))[:2 if again else 1]:
                 target[model] = [a + b for a, b in zip(target.get(model, [0] * 5), values)]
     return groups
@@ -314,13 +353,19 @@ def run(conn, argv, today=None):
     parser.add_argument("--until")
     parser.add_argument("--week", nargs="?", const="today")
     parser.add_argument("--month", nargs="?", const="now")
-    parser.add_argument("--by", default="project")
+    parser.add_argument("--by", default="item")
     parser.add_argument("--project")
     parser.add_argument("--unassigned", action="store_true")
     parser.add_argument("--json", action="store_true")
     args, rest = parser.parse_known_args(argv)
-    if rest:
-        raise ValueError(f"unknown arguments: {' '.join(rest)} (see report.py)")
+    for name, const in (("week", "today"), ("month", "now")):  # collect-usage --week odoo: odoo is a project
+        given = getattr(args, name)
+        if given and given != const and not given.replace("-", "").isdigit():
+            rest.insert(0, given)
+            setattr(args, name, const)
+    unknown = [a for a in rest if a.startswith("-")]
+    if unknown:
+        raise ValueError(f"unknown arguments: {' '.join(unknown)} (see report.py)")
     since, until = period(args, today or datetime.date.today())
     if since is None:  # from the first call of the base
         first = conn.execute("SELECT date(MIN(ts), 'localtime') FROM calls").fetchone()[0]
@@ -330,5 +375,5 @@ def run(conn, argv, today=None):
     if args.unassigned:
         data = unassigned(conn, since, until)
         return json.dumps(data, ensure_ascii=False, indent=1) if args.json else unassigned_text(data)
-    data = build(conn, since, until, parse_by(args.by), parse_projects(args.project))
+    data = build(conn, since, until, parse_by(args.by), parse_projects(args.project) + resolve(conn, rest))
     return json.dumps(data, ensure_ascii=False, indent=1) if args.json else text(data)

@@ -49,9 +49,9 @@ Install **plugin-backup**: collect-usage registers its `export DIR` / `import DI
 
 ## CLI
 
-`collect-usage ...` = `bin/collect-usage` (also `config-dir`: prints the config dir, and `link`, see Install); no command = `report`; `--apply` writes, otherwise preview.
+`collect-usage ...` = `bin/collect-usage` (also `config-dir`: prints the config dir, and `link`, see Install); no command (options or a project first) = `report`; `--apply` writes, otherwise preview.
 
-- `report [--since D] [--until D] [--week [D]] [--month [YYYY-MM]] [--by project[:N],task,file,phase,model,agent,day,week,month] [--project P1,P2] [--unassigned] [--json]`: totals over a period (default: all history, per project; project = label `project` of the session, or parent of the label `task` when below it; dates `YYYY-MM-DD` or `YYYYMMDD`, months `YYYY-MM` or `YYYYMM`); `--project` keeps these projects and their sub-projects (`odoo` = `odoo/*`), total and shares included; `agent` = `main` (orchestrator), subagent type, `_hidden` (calls absent from the transcripts: classifier, titles)
+- `report [PROJECT...] [--since D] [--until D] [--week [D]] [--month [YYYY-MM]] [--by item,project[:N],task,file,phase,model,agent,day,week,month] [--project P1,P2] [--unassigned] [--json]`: totals over a period (default: all history), placed in PROJECT (none = all) and grouped by the level below (`item`): its sub-projects (ending in `/`), its tasks and `PROJECT (direct)` for its cost without task; PROJECT may be shortened to its last segments when unique (`bozar` -> `odoo/bozar`); with `--by`, PROJECT only filters (project = label `project` of the session, or parent of the label `task` when below it; dates `YYYY-MM-DD` or `YYYYMMDD`, months `YYYY-MM` or `YYYYMM`); `--project` keeps these projects and their sub-projects (`odoo` = `odoo/*`), total and shares included; `agent` = `main` (orchestrator), subagent type, `_hidden` (calls absent from the transcripts: classifier, titles)
 - `pane --session <id> --transcript <path> [--json]`: cost of the session and of its task (JSON read by the module); also records the quota point (`$COLLECT_USAGE_QUOTA`) and the ratio
 - `collect [--hook | transcript...]`: journals the new calls of every session (or of the given ones); `--hook` reads `transcript_path` on stdin (used by the `Stop` / `SessionEnd` hooks)
 - `export DIR` / `import DIR [--apply]` (DIR mandatory): daily totals as text (backup; `export` journals the new calls of every session first) / rebuild of the base from these files (new machine). Labels are not part of it: `session-labels export` / `import` handle `labels.tsv`; on a new machine run `session-labels import` before `collect-usage import` (the rows get their attribution from the labels). A `labels.tsv` given to `import` is skipped with a report line
@@ -59,18 +59,18 @@ Install **plugin-backup**: collect-usage registers its `export DIR` / `import DI
 Example (values illustrative; the two last columns and the last line appear once the quota ratio is measured, else `quota ratio not calibrated yet: API prices only (€)`; columns in the currency of the options, here `€`):
 
 ```
-$ collect-usage --week --by project
+$ collect-usage --week
 2026-12-07 .. 2026-12-13
-project       € API  € sub  % weekly  distribution
-acme/website  31.20  11.90      52.1        52.0 %
-perso/tools   18.45   4.20      19.0        30.7 %
-(none)        10.40   1.90       8.6        17.3 %
---------------------------------------------------
-total         60.05  18.00      79.7       100.0 %
+item     € API  € sub  % weekly  distribution
+acme/    31.20  11.90      52.1        52.0 %
+perso/   18.45   4.20      19.0        30.7 %
+(none)   10.40   1.90       8.6        17.3 %
+---------------------------------------------
+total    60.05  18.00      79.7       100.0 %
 1 % of weekly quota ≈ 0.52 $ API (measured over 100 %, 2026-12-05)
 ```
 
-`(none)` = sessions without project; `--unassigned` lists them.
+`(none)` = sessions without project; `--unassigned` lists them. Then `collect-usage acme --week` shows the projects under `acme`, `collect-usage acme/website --week` its tasks.
 
 `/task` belongs to task-status, `/panel` to side-panel.
 

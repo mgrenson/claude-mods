@@ -855,7 +855,7 @@ class TestReport(Base):
             {"ts": "2026-12-01T13:00:00Z", "session": "r4", "model": MODEL, "usage": [0, 0, 0, 0, 1_000_000]}])
         self.seed_labels([("free", "", "project", "perso/x"), ("r1", "", "project", "label/lost")],
                             "session-name")
-        rows = {r["keys"]["project"]: r["api"] for r in self.data("--since", "2026-11-01")["rows"]}
+        rows = {r["keys"]["project"]: r["api"] for r in self.data("--since", "2026-11-01", "--by", "project")["rows"]}
         self.assertEqual(rows, {"a/b/c": round(40 * self.eur, 2), "perso/x": round(20 * self.eur, 2),
                                 "(none)": round(60 * self.eur, 2)})  # parent of the task: finer than the project
         self.assertEqual(self.data("--project", "perso")["total"]["api"], round(20 * self.eur, 2))
@@ -883,7 +883,7 @@ class TestReport(Base):
 
     def test_project_filter(self):
         self.seed_labels([("r2", "", "project", "a/bc")], "test")
-        only = self.data("--since", "2026-11-01", "--project", "a/b")  # a/b/c in, a/bc out
+        only = self.data("--since", "2026-11-01", "--project", "a/b", "--by", "project")  # a/b/c in, a/bc out
         self.assertEqual([(r["keys"]["project"], r["share"]) for r in only["rows"]], [("a/b/c", 100.0)])
         self.assertEqual(only["total"]["api"], round(40 * self.eur, 2))
         self.assertEqual(only["projects"], ["a/b"])
@@ -891,6 +891,38 @@ class TestReport(Base):
         self.assertEqual([r["keys"]["project"] for r in both["rows"]], ["a"])
         self.assertEqual(both["total"]["api"], round(80 * self.eur, 2))
         self.assertIn("projects a/b", report.run(self.conn, ["--month", "--project", "a/b"], self.today))
+
+    def test_item(self):
+        def items(*argv):
+            return [(r["keys"]["item"], r["api"]) for r in self.data("--since", "2026-11-01", *argv)["rows"]]
+        half = round(40 * self.eur, 2)
+        self.assertEqual(items(), [("(none)", half), ("a/", half)])  # root: families
+        self.assertEqual(items("a"), [("a/b/", half)])
+        self.assertEqual(items("a/b/c"), [("a/b/c/t1", half)])  # no sub-project: the tasks
+        self.seed_labels([("r2", "", "project", "a/b")], "test")
+        self.assertEqual(items("a/b"), [("a/b (direct)", half), ("a/b/c/", half)])  # mixed level
+        self.assertEqual(items("a/b/c", "a/b"), [("a/b (direct)", half), ("a/b/c/t1", half)])  # several: deepest wins
+        rows = self.data("--since", "2026-11-01", "a", "--by", "project")["rows"]  # with --by: filter only
+        self.assertEqual([r["keys"] for r in rows], [{"project": "a/b"}, {"project": "a/b/c"}])
+
+    def test_item_resolve(self):
+        self.seed_labels([("r2", "", "project", "z/c")], "test")
+        self.assertEqual(report.resolve(self.conn, ["b", "a/b/c/", "z"]), ["a/b", "a/b/c", "z"])  # shortened, as is
+        with self.assertRaisesRegex(ValueError, "ambiguous project 'c': a/b/c, z/c"):
+            report.resolve(self.conn, ["c"])
+        with self.assertRaisesRegex(ValueError, "unknown project 'x'"):
+            report.resolve(self.conn, ["x"])
+        week = self.data("--week", "b")  # not a day: the project
+        self.assertEqual((week["since"], week["projects"]), ("2026-11-30", ["a/b"]))
+        self.assertEqual(self.data("b", "--month", "2026-11")["projects"], ["a/b"])
+        with self.assertRaisesRegex(ValueError, "unknown arguments: --nope"):
+            report.run(self.conn, ["a", "--nope"], self.today)
+
+    def test_item_dispatch(self):
+        for argv, expected in ((["a/b", "--week"], ["a/b", "--week"]), ([], []), (["report", "a"], ["a"])):
+            with mock.patch.object(report, "run", return_value="") as run, mock.patch.object(store, "db"):
+                collect_usage.main(argv)
+            self.assertEqual(run.call_args.args[1], expected)
 
     def test_quota_columns(self):
         out = report.run(self.conn, ["--month"], self.today)

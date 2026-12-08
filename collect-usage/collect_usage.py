@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """collect-usage: token usage of the Claude sessions, journaled in the base (store.py) and summed per period.
 
-Usage: collect_usage.py [report] [--since|--until|--week|--month] [--by project[:N],task,file,phase,model,agent,day,week,month]
-                          [--project P1,P2] [--unassigned] [--json]   (totals over a period, see report.py; bin/collect-usage)
+Usage: collect_usage.py [report] [PROJECT...] [--since|--until|--week|--month] [--by item,project[:N],task,file,phase,
+                          model,agent,day,week,month] [--project P1,P2] [--unassigned] [--json]
+                                                     (totals over a period, level below PROJECT, see report.py; bin/collect-usage)
        collect_usage.py pane --session ID --transcript PATH [--json]
                                                      (cost of the session and of its task, see pane(); quota point
                                                       of $COLLECT_USAGE_QUOTA; module hooks/register.ts)
@@ -239,9 +240,12 @@ def link(directory, force):
     return path
 
 
+COMMANDS = {"report", "pane", "collect", "export", "import", "config-dir", "link"}
+
+
 def main(args):
     """Run the CLI command; exit code via sys.exit."""
-    if not args or args[0].startswith("-"):
+    if not args or args[0] not in COMMANDS:  # options or PROJECT: the report
         args = ["report"] + args
     if args[:1] == ["report"]:
         import report
