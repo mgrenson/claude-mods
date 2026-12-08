@@ -9,6 +9,7 @@ const WATCHES = { plugin: 'github-link', key: 'watches' } as const
 const FIELDS = 'number,url,state,reviewDecision'
 const LIST_FIELDS = `${FIELDS},headRefOid,isCrossRepository`
 const REF_RE = /^([\w.-]+\/[\w.-]+)#(\d+)$/
+const REPO_RE = /^[\w.-]+\/[\w.-]+$/
 const REMOTE_RE = /^(?:git@github\.com:|ssh:\/\/git@github\.com\/|https:\/\/(?:[^@/]+@)?github\.com\/)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/
 // gh is asked at most once a minute for the same target (a turn, the timer).
 const TTL_MS = 60_000
@@ -56,6 +57,12 @@ export async function readRepo(run: Runner, folder: Target): Promise<GithubRepo>
   const isPushed = Boolean(branch) && (await git('rev-parse', '--verify', '-q', `refs/remotes/origin/${branch}`)).exitCode === 0
   const url = isPushed ? `https://github.com/${repo}/tree/${branch}` : `https://github.com/${repo}`
   return { repo, branch, isPushed, url, via: folder.via as 'dir' | 'cwd' }
+}
+
+/** The `repo` (`<org>/<repo>`) given by a plugin, without a branch: used when the folder has no GitHub `origin`. */
+export function namedRepo(watches: GithubLinkWatch[]): GithubRepo {
+  const repo = watches.find(one => one.repo && REPO_RE.test(one.repo))?.repo
+  return repo ? { repo, branch: '', isPushed: false, url: `https://github.com/${repo}`, via: 'repo' } : null
 }
 
 /** The gh command: the known PR, else the PRs (any state) of the branch of the repo; `null`: nothing to ask. */
@@ -120,7 +127,7 @@ async function read(ops: Ops, isForced: boolean): Promise<void> {
   const watches = ((await ops.watches()) ?? []) as GithubLinkWatch[]
   const cwd = await ops.cwd()
   const folder = folderOf(watches, cwd)
-  const repo = await readRepo(ops.run, folder)
+  const repo = (await readRepo(ops.run, folder)) ?? namedRepo(watches)
   await setIfChanged(ops.repo, repo)
   const target = targetOf(watches, cwd)
   const key = JSON.stringify([target, repo?.repo, repo?.branch])
@@ -159,11 +166,15 @@ export async function refresh($: EngineInterface, isForced = false): Promise<voi
       isForcedNow = isForcedAgain
       isForcedAgain = false
     } while (isAgain)
-    // pushed even when not read again: a PR read by $.githubLink.watch (it cannot reach side-panel itself)
-    await push($, sectionsOf(((await $.state.get(PR)).value ?? null) as GithubPr, ((await $.state.get(REPO)).value ?? null) as GithubRepo))
+    await repush($)
   } finally {
     isReading = false
   }
+}
+
+/** Pushes the section from the state published (not read again). */
+async function repush($: EngineInterface): Promise<void> {
+  await push($, sectionsOf(((await $.state.get(PR)).value ?? null) as GithubPr, ((await $.state.get(REPO)).value ?? null) as GithubRepo))
 }
 
 async function push($: EngineInterface, sections: PanelSection[]): Promise<void> {
@@ -212,11 +223,16 @@ function repoSections(repo: NonNullable<GithubRepo>): PanelSection[] {
   }]
 }
 
-/** Replaces the entry of a source (dropped without dir nor ref); whether the watches changed. */
+/** Replaces the entry of a source (dropped without dir, ref nor repo). */
 export function withWatch(list: GithubLinkWatch[], watch: GithubLinkWatch): GithubLinkWatch[] {
-  const entry: GithubLinkWatch = { source: watch.source, ...(watch.dir ? { dir: watch.dir } : {}), ...(watch.ref ? { ref: watch.ref } : {}) }
+  const entry: GithubLinkWatch = {
+    source: watch.source,
+    ...(watch.dir ? { dir: watch.dir } : {}),
+    ...(watch.ref ? { ref: watch.ref } : {}),
+    ...(watch.repo ? { repo: watch.repo } : {}),
+  }
   const rest = list.filter(one => one.source !== watch.source)
-  return entry.dir || entry.ref ? [...rest, entry] : rest
+  return entry.dir || entry.ref || entry.repo ? [...rest, entry] : rest
 }
 
 // While a PR is open, its state is asked again every minute.
@@ -236,7 +252,7 @@ function tick($: EngineInterface): void {
 export const register: Register = on => {
   on('engine.create', async ($, e, next) => {
     const beneath = await next(e)
-    // The watches changed: git and gh are asked now (the section follows at the next refresh of the module).
+    // The watches changed: git and gh are asked now (the section follows through the state.set hook).
     const watch = async (args: GithubLinkWatch) => {
       const list = ((await beneath.state.get(WATCHES)).value ?? []) as GithubLinkWatch[]
       const changed = withWatch(list, args)
@@ -265,5 +281,13 @@ export const register: Register = on => {
     const done = await next(e)
     void refresh($)
     return done
+  })
+
+  // Repo or PR read by $.githubLink.watch (its engine cannot reach side-panel): drawn now, not at the next turn.
+  on('state.set', async ($, e, next) => {
+    const set = await next(e)
+    const write = e as { plugin?: string; key?: string }
+    if (write.plugin === 'github-link' && (write.key === 'pr' || write.key === 'repo')) void repush($)
+    return set
   })
 }

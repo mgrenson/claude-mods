@@ -21,3 +21,5 @@ project odoo/{client}
 # client_file ~/odoo/clients/{client}/README.md
 # client_var version ODOO_VERSION
 # client_var flow UAT_FLOW
+# GitHub repo of the client (`<org>/<repo>` of the origin of the first folder), given to github-link before the worktree
+# client_var repo ADDONS_PATH

@@ -300,7 +300,7 @@ Contracts: `types/index.d.ts` of each producer; a consumer declares locally the 
 | API | given by | used by | what |
 |---|---|---|---|
 | `$.panel.section({id, zone, order, blocks, inline})`, `$.panel.remove({id})` | side-panel | task-status, collect-usage, github-link, session-labels-odoo, session-labels-odoo-mgr | a section of the pane, in a zone: `usage`, `session`, `head`, `links`, `status`, `cost`, `next`, `details` (docked), `top`, `line`, `bottom` (inline) |
-| `$.githubLink.watch({source, ref?, dir?})` | github-link | task-status (`ref` from the field `pr`), session-labels-odoo (`dir` = worktree) | which PR to follow |
+| `$.githubLink.watch({source, ref?, dir?, repo?})` | github-link | task-status (`ref` from the field `pr`), session-labels-odoo (`dir` = worktree, else `repo` of the client) | which PR to follow; `repo`: the repo shown when no folder has a GitHub `origin` |
 | `$.taskStatus.profiles({source, dir})` | task-status | task-status-odoo-ps | a folder of profiles |
 | `$.sessionLabels.resolvers({source, path, priority?})` | session-labels | task-status (priority 10), session-labels-odoo (`odoo_labels.py`, priority 20) | registers a resolver (`<command> resolve`, JSON in / out: labels of a session); lower priority first, `session-name` = 1000; CLI `session-labels resolvers`; protocol in the session-labels README |
 | `$.pluginBackup.register({name, cli, after?})` | plugin-backup | session-labels, task-status, collect-usage | registers the CLI (`export DIR` / `import DIR [--apply]`) to back up; `after` = restore order |

@@ -11,7 +11,7 @@ nothing. Without them, side-panel shows only the session section.
 | **task-status** | task of the session: title, phases (with cost and orchestrator / agents bar when collect-usage is there), pills, next, PR; `/task` | `pane` (`task_status.py pane --json`) | `head`, `links` (order 10: PR row, only without github-link), `status`, `next`, `details` |
 | **task-status-odoo-ps** | gives its `profiles/` folder to task-status (`$.taskStatus.profiles`, at each session start); no section | none | none |
 | **collect-usage** | cost of the session and of its task, quota | `usage` (`collect_usage.py pane --json` + texts) | `usage` (order 1: `Session` row), `cost`; cost per phase read by task-status |
-| **session-labels-odoo** | Odoo session: rows `Task` (odoo.com link), `Version`, `Flow` (staging only), `Branch` (only when side-panel shows none or another); gives the worktree to github-link | `odoo` (`odoo_labels.py state`) | `head` (order 1) |
+| **session-labels-odoo** | Odoo session: rows `Task` (odoo.com link), `Version`, `Flow` (staging only), `Branch` (only when side-panel shows none or another); gives the worktree, else the repo of the client, to github-link | `odoo` (`odoo_labels.py state`) | `head` (order 1) |
 | **session-labels-odoo-mgr** | row `Local`: link to the local instance (personal) | `local` | `links` (order 1) |
 | **github-link** | repo + branch of the session (git), its PR (`gh`): row `PR` (number as a link, state in color), else row `Repo`; `$.githubLink.watch` | `pr`, `repo`, `watches` | `links` (order 5) |
 
@@ -131,7 +131,7 @@ frame, after one that ends on a frame.
 ## Odoo and GitHub
 
 - session-labels-odoo reads the `project` / `task` labels (`now` of session-labels), publishes `odoo` and pushes its
-  rows (`Branch` compared with `{side-panel, base}`); it gives the worktree of the task to github-link (`$.githubLink.watch({source, dir})`). session-labels-odoo-mgr reads
+  rows (`Branch` compared with `{side-panel, base}`); it gives the worktree of the task to github-link (`$.githubLink.watch({source, dir})`), else the repo of the client (`{source, repo}`). session-labels-odoo-mgr reads
   `odoo` and adds the `Local` row.
 - task-status gives the `pr` field of the task to github-link (`ref`, takes priority). github-link publishes `pr`; task-status
   hears its write and runs `task_status.py github` (phases of the `github` mapping of the profile, field `pr`, origin

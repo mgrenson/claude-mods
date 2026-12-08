@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 
-import { commandOf, prOf, readRepo, repoOf, sectionsOf, targetOf, withWatch } from '../hooks/register'
+import { commandOf, namedRepo, prOf, readRepo, register, repoOf, sectionsOf, targetOf, withWatch } from '../hooks/register'
 
 const VIEW = { number: 12, url: 'https://github.com/odoo-ps/acme/pull/12', state: 'OPEN', reviewDecision: 'APPROVED' }
 const LISTED = { ...VIEW, headRefOid: 'abc', isCrossRepository: false }
@@ -50,6 +50,15 @@ test('one entry per source, dropped without dir nor ref', () => {
   expect(list).toEqual([{ source: 'a', dir: '/wt' }, { source: 'b', ref: 'o/r#3' }])
   expect(withWatch(list, { source: 'a', dir: '/wt2' })).toEqual([{ source: 'b', ref: 'o/r#3' }, { source: 'a', dir: '/wt2' }])
   expect(withWatch(list, { source: 'b' })).toEqual([{ source: 'a', dir: '/wt' }])
+  expect(withWatch([], { source: 'c', repo: 'o/r' })).toEqual([{ source: 'c', repo: 'o/r' }])
+})
+
+test('repo given by a plugin: shown without a branch, no PR asked', () => {
+  const named = namedRepo([{ source: 'a', dir: '/wt' }, { source: 'b', repo: 'bad' }, { source: 'c', repo: 'odoo-ps/acme' }])
+  expect(named).toEqual({ repo: 'odoo-ps/acme', branch: '', isPushed: false, url: 'https://github.com/odoo-ps/acme', via: 'repo' })
+  expect(namedRepo([{ source: 'a', dir: '/wt' }])).toBeNull()
+  expect(commandOf({ via: 'cwd', dir: '/c' }, named)).toBeNull()
+  expect(sectionsOf(null, named)[0]?.blocks).toEqual([{ type: 'rows', rows: [{ text: 'Repo', tone: 'dim', value: 'odoo-ps/acme', href: 'https://github.com/odoo-ps/acme' }] }])
 })
 
 test('gh answers: open PR of a branch first, else the newest one to confirm by its head; failure on a known PR keeps the state', () => {
@@ -82,7 +91,7 @@ test('section without a PR: row Repo, linked to the branch once pushed', () => {
   expect(one?.inline?.blocks).toEqual([{ type: 'links', links: [{ label: 'acme', href: REPO.url, text: 'acme' }] }])
 })
 
-type Answers = { prs: object[]; isAncestor: boolean; branch: string }
+type Answers = { prs: object[]; isAncestor: boolean; branch: string; hasOrigin?: boolean }
 
 function engine(on: Parameters<TestBody>[1], argvs: string[][], state: Map<string, unknown>, now: { at: number }, answers: Answers) {
   on('state.get', (_$, e) => ({ value: { value: state.get(`${e.plugin}/${e.key}`), version: 1 } as never }))
@@ -97,7 +106,7 @@ function engine(on: Parameters<TestBody>[1], argvs: string[][], state: Map<strin
     const [tool, , , command] = e.argv
     const answer = (exitCode: number, stdout = '') => ({ value: { exitCode, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
     if (tool === 'gh') return answer(0, JSON.stringify(answers.prs))
-    if (command === 'remote') return answer(0, 'git@github.com:odoo-ps/acme.git\n')
+    if (command === 'remote') return answers.hasOrigin === false ? answer(2) : answer(0, 'git@github.com:odoo-ps/acme.git\n')
     if (command === 'branch') return answer(0, `${answers.branch}\n`)
     if (command === 'merge-base') return answer(answers.isAncestor ? 0 : 1)
     return answer(0, 'abc\n')
@@ -150,4 +159,38 @@ test('a merged PR of the branch, its head holding the local HEAD, is published',
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await settled()
   expect(state.get('github-link/pr')).toEqual({ ...PR, state: 'MERGED', via: 'cwd' })
+})
+
+test('repo or PR written (e.g. by $.githubLink.watch): the section is drawn at once, without a turn', async () => {
+  const hooks: Record<string, (...args: never[]) => Promise<unknown>> = {}
+  register(((name: string, fn: never) => void (hooks[name] = fn)) as never, {} as never)
+  const state = new Map<string, unknown>([['github-link/repo', REPO]])
+  const drawn: unknown[] = []
+  const $ = {
+    state: { get: async (one: { plugin: string; key: string }) => ({ value: state.get(`${one.plugin}/${one.key}`) }) },
+    panel: { section: async (one: unknown) => void drawn.push(one), remove: async () => {} },
+  }
+  const set = (plugin: string, key: string) => hooks['state.set']!($ as never, { plugin, key } as never, (async () => ({})) as never)
+  await set('other', 'repo')
+  await set('github-link', 'watches')
+  await settled()
+  expect(drawn).toEqual([])
+  await set('github-link', 'repo')
+  await settled()
+  expect(drawn).toEqual(sectionsOf(null, REPO))
+})
+
+test('a cwd without a GitHub origin: the repo given by a plugin is published, without a PR nor gh', async ($, on) => {
+  const argvs: string[][] = []
+  const state = new Map<string, unknown>()
+  engine(on, argvs, state, { at: 1_000_000 }, { prs: [LISTED], isAncestor: true, branch: '18.0-fix', hasOrigin: false })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await settled()
+  expect(state.get('github-link/repo') ?? null).toBeNull()
+  state.set('github-link/watches', [{ source: 'odoo', repo: 'odoo-ps/acme' }])
+  await $.turn.complete(TURN)
+  await settled()
+  expect(state.get('github-link/repo')).toEqual({ repo: 'odoo-ps/acme', branch: '', isPushed: false, url: 'https://github.com/odoo-ps/acme', via: 'repo' })
+  expect(state.get('github-link/pr') ?? null).toBeNull()
+  expect(argvs.some(argv => argv[0] === 'gh')).toBe(false)
 })

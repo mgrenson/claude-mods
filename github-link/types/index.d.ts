@@ -1,5 +1,8 @@
-/** A PR followed for a plugin: `ref` (`<org>/<repo>#<n>`) first, else the PR of the branch of `dir` (also the folder of `repo`). */
-export type GithubLinkWatch = { source: string; dir?: string; ref?: string }
+/**
+ * A PR followed for a plugin: `ref` (`<org>/<repo>#<n>`) first, else the PR of the branch of `dir` (also the folder of
+ * `repo`). `repo` (`<org>/<repo>`): the repo shown, without a branch nor a PR, when neither `dir` nor the cwd has a GitHub `origin`.
+ */
+export type GithubLinkWatch = { source: string; dir?: string; ref?: string; repo?: string }
 
 /**
  * What github-link publishes: the PR of the session, `null` without one.
@@ -16,14 +19,15 @@ export type GithubPr = {
 } | null
 
 /**
- * Repo of the folder of the session (`dir` given by a plugin, else the cwd), read from git without network; `null` without
- * a GitHub `origin`. `branch`: `''` when detached; `url`: the branch once pushed (`origin/<branch>` known), else the repo.
+ * Repo of the folder of the session (`dir` given by a plugin, else the cwd), read from git without network; without a
+ * GitHub `origin`: the `repo` given by a plugin (`via: 'repo'`, branch `''`), else `null`. `branch`: `''` when detached;
+ * `url`: the branch once pushed (`origin/<branch>` known), else the repo.
  */
-export type GithubRepo = { repo: string; branch: string; isPushed: boolean; url: string; via: 'dir' | 'cwd' } | null
+export type GithubRepo = { repo: string; branch: string; isPushed: boolean; url: string; via: 'dir' | 'cwd' | 'repo' } | null
 
 /**
  * Called softly by any plugin, without a dependency: `try { await $.githubLink.watch({ source: 'me', dir }) } catch {}`.
- * One entry per source, replaced at each call; neither `dir` nor `ref`: the entry is dropped.
+ * One entry per source, replaced at each call; no `dir`, `ref` nor `repo`: the entry is dropped.
  */
 export type GithubLinkApi = { watch: (args: GithubLinkWatch) => Promise<void> }
 

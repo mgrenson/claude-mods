@@ -9,6 +9,8 @@ export type OdooSession = {
   /** From the client file (`client_var`): `18.0`, `staging`... */
   version?: string
   flow?: string
+  /** `<org>/<repo>` of the client (`client_var repo ADDONS_PATH`), given to github-link while the task has no worktree. */
+  repo?: string
   /** Worktree of the task and its branch, while it exists. */
   worktree?: string
   branch?: string
@@ -36,7 +38,7 @@ export type PanelSection = {
 }
 // Contract of session-labels (dependency): registers a resolver, called softly.
 export type SessionLabelsResolvers = (args: { source: string; path: string; priority?: number }) => Promise<void>
-export type GithubLinkWatch = { source: string; dir?: string; ref?: string }
+export type GithubLinkWatch = { source: string; dir?: string; ref?: string; repo?: string }
 
 declare module 'claude-code' {
   interface EngineInterface {

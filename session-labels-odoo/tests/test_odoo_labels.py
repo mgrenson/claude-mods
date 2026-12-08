@@ -85,6 +85,16 @@ class TestOdoo(unittest.TestCase):
             touch(f"{self.dir}/clients/acme/CLAUDE.md", f"- ODOO_VERSION : {raw}\n")
             self.assertEqual(odoo.client_vars("acme", self.settings), {"version": shown})
 
+    def test_client_var_repo(self):
+        self.settings["client_var"]["repo"] = "ADDONS_PATH"
+        touch(f"{self.dir}/clients/acme/CLAUDE.md", "- ADDONS_PATH : /src/psbe-acme,/src/psbe-acme/sub\n")
+        for stdout, code, shown in (("git@github.com:odoo-ps/psbe-acme.git\n", 0, {"repo": "odoo-ps/psbe-acme"}),
+                                    ("https://github.com/o/r\n", 0, {"repo": "o/r"}),
+                                    ("git@gitlab.com:o/r.git\n", 0, {}), ("", 2, {})):
+            with mock.patch.object(odoo.subprocess, "run", return_value=mock.Mock(returncode=code, stdout=stdout)) as run:
+                self.assertEqual(odoo.client_vars("acme", self.settings), shown)
+            self.assertEqual(run.call_args.args[0], ["git", "-C", "/src/psbe-acme", "remote", "get-url", "origin"])
+
     def resolve(self, title="", cwd="/elsewhere"):
         return odoo.resolve({"title": title, "cwd": cwd}, self.settings).get("labels")
 

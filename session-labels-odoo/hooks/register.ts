@@ -17,7 +17,7 @@ const IDS = ['odoo-head', 'odoo-links'] as const
 let isReading = false
 let isAgain = false
 let pushedJson = '' // sections pushed last ('': none since the load)
-let watched: string | undefined // worktree given to github-link last (undefined: none since the load)
+let watched: string | undefined // what was given to github-link last, as JSON (undefined: nothing since the load)
 
 type Labels = Record<string, string>
 
@@ -66,7 +66,7 @@ export async function refresh($: EngineInterface): Promise<void> {
       const previous = (await $.state.get(ODOO)).value
       if (JSON.stringify(previous) !== JSON.stringify(odoo)) await $.state.set(ODOO, odoo)
       await push($, await sectionsNow($, odoo))
-      await watch($, odoo.worktree ?? '')
+      await watch($, odoo)
     } while (isAgain)
   } finally {
     isReading = false
@@ -92,15 +92,17 @@ async function push($: EngineInterface, sections: PanelSection[]): Promise<void>
   }
 }
 
-// The worktree of the task: github-link follows the open PR of its branch.
-async function watch($: EngineInterface, dir: string): Promise<void> {
-  if (dir === watched) return
+// The worktree of the task (github-link follows the PR of its branch), else the repo of the client (shown before the worktree).
+async function watch($: EngineInterface, odoo: OdooSession): Promise<void> {
+  const args = odoo.worktree ? { dir: odoo.worktree } : odoo.repo ? { repo: odoo.repo } : {}
+  const json = JSON.stringify(args)
+  if (json === watched) return
   try {
-    await $.githubLink.watch({ source: 'session-labels-odoo', ...(dir ? { dir } : {}) })
+    await $.githubLink.watch({ source: 'session-labels-odoo', ...args })
   } catch {
     // no github-link
   }
-  watched = dir
+  watched = json
 }
 
 /**

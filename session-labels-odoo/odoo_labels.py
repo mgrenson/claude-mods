@@ -24,7 +24,8 @@ Conf: odoo.conf of the config dir ($SESSION_LABELS_ODOO_CONFIG, else `<plugin da
   project     project of a client, label `project` (default odoo/{client}); label task = <project>/<task_id>
   task_url    link of a task (default https://www.odoo.com/odoo/project.task/{task_id})
   client_file file of a client holding `- VAR : value` lines (placeholder {client}, e.g. ~/odoo/clients/{client}/README.md)
-  client_var  `<name> <VAR>`: value of VAR in client_file given as <name> (repeatable; `version` -> 18.0 from odoo18)
+  client_var  `<name> <VAR>`: value of VAR in client_file given as <name> (repeatable; `version` -> 18.0 from odoo18;
+              `repo` -> `<org>/<repo>` of the GitHub `origin` of the first folder of a comma list, e.g. ADDONS_PATH)
 Task (find_task, importable by other scripts): from the session name, else from the cwd (worktree).
 Resolve: client (and task) from the name, else the worktree, else the cwd under the folder of a client.
 State: client and task from the labels project / task; branch of the worktree while it exists; writes nothing.
@@ -42,6 +43,7 @@ import plugin_data  # noqa: E402
 KEYS = {"task", "archive", "worktree", "session", "activity", "project", "task_url", "client_file", "client_var"}
 RAW = {"session", "activity", "task_url", "client_var"}  # values without ~ expansion
 TASK_URL = "https://www.odoo.com/odoo/project.task/{task_id}"
+GITHUB_RE = re.compile(r"^(?:git@github\.com:|ssh://git@github\.com/|https://(?:[^@/]+@)?github\.com/)([\w.-]+/[\w.-]+?)(?:\.git)?/?$")
 _warned = []
 
 
@@ -203,6 +205,13 @@ def git_branch(folder):
     return out.stdout.strip()
 
 
+def github_repo(folder):
+    """Return `<org>/<repo>` of the GitHub `origin` of a folder, or ''."""
+    out = subprocess.run(["git", "-C", os.path.expanduser(folder), "remote", "get-url", "origin"], capture_output=True, text=True)
+    m = GITHUB_RE.match(out.stdout.strip()) if out.returncode == 0 else None
+    return m.group(1) if m else ""
+
+
 def activity_subject(rest, task_id, settings):
     """Return the labels activity / subject of the rest of a session name (see `activity` in the docstring)."""
     head, sep, tail = (part.strip() for part in rest.partition(" - "))
@@ -227,6 +236,10 @@ def client_vars(client, settings):
     if "version" in found:  # odoo18 / saas-17.4 / 17.0 -> 18.0 / 17.4 / 17.0
         version = re.sub(r"^\D+", "", found["version"])
         found["version"] = f"{version}.0" if version.isdigit() else version or found["version"]
+    if "repo" in found:  # /a/psbe-acme,/a/psbe-acme/sub -> odoo-ps/psbe-acme (dropped without a GitHub origin)
+        found["repo"] = github_repo(found["repo"].split(",")[0])
+        if not found["repo"]:
+            del found["repo"]
     return found
 
 

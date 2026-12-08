@@ -99,3 +99,33 @@ test('session start registers the resolver in session-labels (priority 20), soft
   }
   await hooks['session.start']!($ as never, {} as never, (async () => ({})) as never) // a failing registration does not break the start
 })
+
+test('github-link watches the worktree of the task, else the repo of the client; called again only on a change', async () => {
+  const hooks: Record<string, (...args: never[]) => Promise<unknown>> = {}
+  register(((name: string, fn: never) => void (hooks[name] = fn)) as never, {} as never)
+  const watches: unknown[] = []
+  let odoo: object = { client: 'acme', repo: 'odoo-ps/psbe-acme' }
+  const $ = {
+    plugin: { root: '/p' },
+    sessionLabels: { resolvers: async () => {} },
+    state: {
+      get: async (one: { key: string }) => ({ value: one.key === 'now' ? { labels: { project: 'odoo/acme' } } : undefined }),
+      set: async () => ({}),
+    },
+    process: { run: async () => ({ exitCode: 0, stdout: JSON.stringify(odoo), stderr: '' }) },
+    githubLink: { watch: async (args: unknown) => void watches.push(args) },
+    panel: { section: async () => {}, remove: async () => {} },
+  }
+  const turn = async () => {
+    await hooks['turn.complete']!($ as never, {} as never, (async () => ({})) as never)
+    await settled()
+  }
+  await turn()
+  await turn()
+  odoo = { client: 'acme', repo: 'odoo-ps/psbe-acme', worktree: '/wt/psbe-acme-1', branch: '18.0-1' }
+  await turn()
+  expect(watches).toEqual([
+    { source: 'session-labels-odoo', repo: 'odoo-ps/psbe-acme' },
+    { source: 'session-labels-odoo', dir: '/wt/psbe-acme-1' },
+  ])
+})
