@@ -1,36 +1,38 @@
 #!/usr/bin/env python3
-"""Layout of session-labels: spaces, projects, work items, their folders on disk and the session names.
+"""Layout of session-labels: areas, projects, tasks, their folders on disk and the session names.
 
 Importable by other tools (`sys.path.insert(0, <plugin root>)`, `import layout`); standard library only.
 
-Vocabulary (labels): space = `area`, project = `project` (`<space>/<project>`), work item = `task`
-(`<space>/<project>/<item>`), the file of a work item = `file`.
+Vocabulary (labels): area = `area`, project = `project` (`<area>/<project>`), task = `task`
+(`<area>/<project>/<task>`; `item` in the code = the last segment), the file of a task = `file`.
 
 Conf: layout.conf of the session-labels config dir (config_dir(); example layout.conf.example), one directive per
 line, words split on spaces, `#` comment lines, `~` allowed in folders:
-  items <folder>             folder of the work items in a project folder (default `tasks`)
+  items <folder>             folder of the task files in a project folder (default `tasks`)
   archive <folder>           sub-folder of the items folder holding the closed items (default `archive`)
-  project <space> <dir>/*    every folder of <dir> is a project of <space> (named like the folder)
-  project <space>/<name> <dir>   <dir> is the project <name> of <space>
-  attach <space>/<name> <dir>    extra folder of a project (a cwd there -> the project; no items)
+  project <area> <dir>/*     every folder of <dir> is a project of <area> (named like the folder)
+  project <area>/<name> <dir>   <dir> is the project <name> of <area>
+  attach <area>/<name> <dir>    extra folder of a project (a cwd there -> the project; no items)
   exclude <dir>              not a project (e.g. a folder of code under a `<dir>/*`)
-  item <space>[/<name>] <regex>  item of a file name = the regex matched at its start, followed by `-<slug>` or
-                             nothing (default `.+`: the whole name); a project line wins over a space line
-Project names are unique across spaces: a session name gives the project name only, the space is deduced.
+  item <area>[/<name>] <regex>  item of a file name = the regex matched at its start, followed by `-<slug>` or
+                             nothing (default `.+`: the whole name); a project line wins over an area line
+Project names are unique across areas (a former session name gives the name only, its area is deduced).
 The most specific folder wins (attach / project / exclude inside a `<dir>/*`); hidden folders are never projects.
 
 Item files: <project folder>/<items>/[<category>/]<item>[-<slug>].md (one optional category level, not part of the
 key); closed: the same under <items>/<archive>/. README.md and CLAUDE.md are never items.
 
-Session names (parse_name / format_name):
-  <project>/<item> : <phase> - <subject>      with an item (no space around `/`); the first ` - ` ends the phase
-                                              (the subject may hold others, the phase cannot); no ` - `: subject
-                                              only, no phase
-  <project> : <subject>                       without an item: all the rest is the subject (no phase)
-<project> = the project name (the space is deduced), <item> = the item; neither holds a space, `/`, `:`, `[` or `]`.
-The phase is free text (the task-status phase key, lowercase), e.g. `analysis`, `review pull/123`. Former names
-`[<item>] <project> : ...` (<project> = name or `<space>/<name>`) are still read, with the same rules; format_name
-writes the current form only.
+Session names (parse_name / format_name), starting with the full key (as task-status, side-panel, collect-usage):
+  <area>/<project>/<task> : <phase> - <subject>   with a task (= the task-status key); the first ` - ` ends the
+                                                  phase (the subject may hold others, the phase cannot); no ` - `:
+                                                  subject only, no phase
+  <area>/<project> : <subject>                    without a task (= the project label): all the rest is the subject
+                                                  (no phase), e.g. `odoo/acme : review pull/312 - export`
+No space around `/`; a segment holds no space, `/`, `:`, `[` or `]`; 2 segments = area/project, 3 = area/project/task,
+anything else is not a session name. The phase is free text (the task-status phase key, lowercase), e.g. `analysis`,
+`review pull/123`. Former names `[<task>] <project> : ...` (<project> = name or `<area>/<name>`) are still read, with
+the same rules (area '': resolved through the layout, project names being unique); format_name writes the current form
+only.
 """
 import os
 import re
@@ -42,7 +44,8 @@ import plugin_data  # noqa: E402
 
 CONF = "layout.conf"
 SKIP = {"CLAUDE.md", "README.md"}
-NAME_RE = re.compile(r"^\s*(?P<project>[^\s/:\[\]]+)(?:/(?P<item>[^\s/:\[\]]+))?\s*:\s*(?P<rest>.*?)\s*$")
+SEGMENT = r"[^\s/:\[\]]+"
+NAME_RE = re.compile(rf"^\s*(?P<area>{SEGMENT})/(?P<project>{SEGMENT})(?:/(?P<item>{SEGMENT}))?\s*:\s*(?P<rest>.*?)\s*$")
 OLD_NAME_RE = re.compile(r"^\s*\[(?P<item>[^\]\s]+)\]\s*(?P<project>[^\s:\[\]]+)\s*:\s*(?P<rest>.*?)\s*$")
 _warned = []
 
@@ -68,8 +71,8 @@ def config_dir():
 
 
 def parse_name(title):
-    """Return {item, project, phase, subject} of a session name (current or former form, missing parts ''), or
-    None."""
+    """Return {area, project, item, phase, subject} of a session name (missing parts ''), or None. project = the
+    project name; area '' for a former name (whose project may then be `<area>/<name>`: Layout.project() takes both)."""
     m = NAME_RE.match(title or "") or OLD_NAME_RE.match(title or "")
     if not m or not m.group("rest"):
         return None
@@ -78,13 +81,23 @@ def parse_name(title):
         head, sep, tail = rest.partition(" - ")
         if sep and head.strip() and tail.strip():
             phase, rest = head.strip().lower(), tail.strip()
-    return {"item": item, "project": m.group("project"), "phase": phase, "subject": rest}
+    area = m.groupdict().get("area") or ""
+    return {"area": area, "project": m.group("project"), "item": item, "phase": phase, "subject": rest}
+
+
+def name_ref(name):
+    """Return the project reference of a parse_name result for Layout.project(): `<area>/<project>`, or the project
+    as written for a former name."""
+    return f"{name['area']}/{name['project']}" if name["area"] else name["project"]
 
 
 def format_name(project, subject, item="", phase=""):
-    """Return the session name: `<project>/<item> : <phase> - <subject>` (phase left out when empty), or
-    `<project> : <subject>` without an item. project: name or key (`<space>/<project>`: the name is kept)."""
-    project = project.rsplit("/", 1)[-1]
+    """Return the session name: `<area>/<project>/<item> : <phase> - <subject>` (phase left out when empty), or
+    `<area>/<project> : <subject>` without an item. project: the key `<area>/<project>`; a bare name gets its area
+    from the layout (load()), kept bare when unknown."""
+    if "/" not in project:
+        found = load().project(project)
+        project = f"{found.area}/{found.name}" if found else project
     if not item:
         return f"{project} : {subject}"
     return f"{project}/{item} : " + (f"{phase.lower()} - {subject}" if phase else subject)
@@ -159,7 +172,7 @@ class Layout:
         if p:
             return p.folder
         parts = (key or "").strip("/").split("/")
-        if len(parts) >= 2:  # not created yet: under the first `<dir>/*` of the space
+        if len(parts) >= 2:  # not created yet: under the first `<dir>/*` of the area
             parent = next((d for a, d in self.wild if a == parts[0]), None)
             if parent and not parts[1].startswith("."):
                 return os.path.join(parent, parts[1])
@@ -206,7 +219,7 @@ class Layout:
         return [f for f in found if self.item_of(key, os.path.basename(f))]
 
     def item_file(self, key):
-        """Return the file of a task key (`<space>/<project>/<item>`): open ones first, then the archive; or None."""
+        """Return the file of a task key (`<area>/<project>/<item>`): open ones first, then the archive; or None."""
         p, item = self.project(key), (key or "").strip("/").split("/")[2:]
         if not p or len(item) != 1:
             return None

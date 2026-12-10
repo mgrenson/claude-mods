@@ -23,7 +23,7 @@ Conf: odoo.conf of the config dir ($SESSION_LABELS_ODOO_CONFIG, else `<plugin da
 Layout (task files, client folders): layout.py of the plugin session-labels, found through $SESSION_LABELS_ROOT
 (authoritative, '' = none), else the sibling folder `session-labels`, else its installPath in installed_plugins.json;
 without it: no task file, clients known by their client_file only.
-Resolve: the session name names a project of the layout (other than the worktree client, or with an item) -> {}
+Resolve: the session name names a project of the layout (other than the worktree client, or with a task) -> {}
 (the resolver session-name decides); else a cwd inside a task worktree -> its task. Client of a worktree: the client
 whose main repo (`repo`) is the git common dir of the worktree, the task file deciding between clients sharing a repo;
 no repo match -> the only client with a task file of that id.
@@ -150,6 +150,11 @@ def layout_of(settings):
 def parse_name(title):
     module = layout_module()
     return module.parse_name(title) if module and title else None
+
+
+def name_ref(name):
+    """Return the project reference of a parsed name: `<area>/<project>`, or the project as written (former name)."""
+    return f"{name['area']}/{name['project']}" if name.get("area") else name["project"]
 
 
 # --- clients and tasks -----------------------------------------------------------------------------------------
@@ -313,11 +318,12 @@ def name_task(title, settings):
     name = parse_name(title)
     if not name:
         return None, None
+    ref = name_ref(name)
     lay = layout_of(settings)
-    project = lay.project(name["project"]) if lay else None
-    client = client_of(f"{project.area}/{project.name}", settings) if project else None
-    if not client and "/" not in name["project"]:
-        client = name["project"] if is_client(name["project"], settings) else None
+    found = lay.project(ref) if lay else None
+    # the key of the project: from the layout, else as named (`<area>/<project>`), else a bare former name -> template
+    key = f"{found.area}/{found.name}" if found else ref if "/" in ref else project_key(ref, settings)
+    client = client_of(key, settings)
     return (client, name["item"] if name["item"].isdigit() else "") if client else (None, None)
 
 
@@ -348,7 +354,7 @@ def resolve(payload, settings=None):
         return {}
     name = parse_name((payload.get("title") or "").strip())
     lay = layout_of(settings)
-    named = lay.project(name["project"]) if name and lay else None
+    named = lay.project(name_ref(name)) if name and lay else None
     client = worktree_client(folder, task_id, settings)
     if not client:
         return {}

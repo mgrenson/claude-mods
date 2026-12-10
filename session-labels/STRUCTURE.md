@@ -7,7 +7,7 @@ Internals, for changing the code (usage: `README.md`). Python 3 standard library
 | file | role |
 |---|---|
 | `session_labels.py` | base, labels per time range, `observe` (hook), resolvers, backfill of old sessions, export / import (TSV), CLI, `link` (shim) |
-| `layout.py` | the layout (`layout.conf`): spaces, projects, work items, session names, keys of paths; API for other tools (README "Layout") |
+| `layout.py` | the layout (`layout.conf`): areas, projects, tasks, session names, keys of paths; API for other tools (README "Layout") |
 | `resolvers/session_name.py` | built-in resolver `session-name`: labels from the session name and the cwd (through `layout.py`), no call to task-status |
 | `hooks/hooks.json` | hooks `SessionStart` / `UserPromptSubmit` (async, timeout 60 s > lock wait 30 s + resolvers) -> `session_labels.py observe --hook` |
 | `hooks/register.ts` | module: publishes `$.state` `{session-labels, now}`, API `$.sessionLabels` (`resolvers`, `cli`), `$.pluginBackup.register` at `session.start` (not awaited, errors swallowed) |
@@ -139,9 +139,9 @@ From the plugin folder: `python3 -m unittest discover -s tests` and `claude plug
   export / import (format, escaping, `~`, round trip into an empty base, idempotent import, never overwrites, dry
   run, write only on change, export without DIR is a usage error, `labels.tsv` of collect-usage,
   CRLF)
-- `test_layout.py`: name grammar (phase / subject split, round trip with `format_name`), defaults, projects
-  (`<dir>/*`, fixed, wrong space, hidden, excluded), `key_of` (item, category, archive, not an item, attached, outside),
-  folders of keys, `item_file` (open first), CLI `key-of` (text, `--json`, exit 1 outside)
+- `test_layout.py`: name grammar (2 / 3 segments, phase / subject split, former form, bad names, round trip with
+  `format_name`, bare name resolved through the layout), defaults, projects (`<dir>/*`, fixed, wrong area, hidden,
+  excluded), `key_of` (item, category, archive, not an item, attached, outside), folders of keys, `item_file` (open first), CLI `key-of` (text, `--json`, exit 1 outside)
 - `test_plugin_data.py`: data dir order (installed id, `CLAUDE_PLUGIN_DATA`, legacy), move of the old dirs, config dir
 - `test_resolvers.py`: `resolvers.conf`, priority and origins, manual kept, failed resolver keeps its labels, side by
   side with a timeout, observe triggers, `session-name` (name with an item: open / archived / category file, no file

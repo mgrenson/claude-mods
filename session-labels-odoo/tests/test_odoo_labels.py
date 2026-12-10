@@ -133,11 +133,11 @@ class TestOdoo(unittest.TestCase):
         os.makedirs(f"{wt}/sub")
         want = {"area": "odoo", "project": "odoo/acme", "task": "odoo/acme/1234567", "file": self.task}
         self.assertEqual(self.resolve(f"{wt}/sub"), want)
-        self.assertEqual(self.resolve(wt, "acme : notes"), want)  # name of the same client without item
-        self.assertEqual(self.resolve(wt, "outils : x"), want)  # name outside the layout
-        self.assertIsNone(self.resolve(wt, "acme/1234567 : analysis - x"))  # session-name decides
+        self.assertEqual(self.resolve(wt, "odoo/acme : notes"), want)  # name of the same client without item
+        self.assertEqual(self.resolve(wt, "tools/x : y"), want)  # name outside the layout
+        self.assertIsNone(self.resolve(wt, "odoo/acme/1234567 : analysis - x"))  # session-name decides
         touch(f"{self.dir}/clients/beta/CLAUDE.md")
-        self.assertIsNone(self.resolve(wt, "beta : x"))  # another client named: no contradiction
+        self.assertIsNone(self.resolve(wt, "odoo/beta : x"))  # another client named: no contradiction
         self.assertIsNone(self.resolve(f"{wt}x"))
         self.assertIsNone(self.resolve(f"{self.dir}/clients/acme"))  # no worktree: session-name's job
         self.assertIsNone(self.resolve(f"{self.dir}/worktrees/psbe-acme-1234567"[:-1]))
@@ -159,13 +159,17 @@ class TestOdoo(unittest.TestCase):
 
     def test_find_task(self):
         wt = self.worktree()
-        self.assertEqual(odoo.find_task("/elsewhere", "acme/999 : x", self.settings), ("acme", "999"))
+        self.assertEqual(odoo.find_task("/elsewhere", "odoo/acme/999 : x", self.settings), ("acme", "999"))
         self.assertEqual(odoo.find_task("/elsewhere", "[999] odoo/acme : x", self.settings), ("acme", "999"))  # former form
-        self.assertEqual(odoo.find_task(wt, "acme : x", self.settings), ("acme", "1234567"))
-        self.assertEqual(odoo.find_task("/elsewhere", "unknown/1 : x", self.settings), (None, None))
-        self.assertEqual(odoo.find_task("/elsewhere", "acme : x", self.settings), (None, None))
+        self.assertEqual(odoo.find_task("/elsewhere", "[999] acme : x", self.settings), ("acme", "999"))
+        self.assertEqual(odoo.find_task(wt, "odoo/acme : x", self.settings), ("acme", "1234567"))
+        self.assertEqual(odoo.find_task("/elsewhere", "odoo/unknown/1 : x", self.settings), (None, None))
+        self.assertEqual(odoo.find_task("/elsewhere", "perso/acme/1 : x", self.settings), (None, None))  # other area
+        self.assertEqual(odoo.find_task("/elsewhere", "odoo/acme : x", self.settings), (None, None))
         self.settings["_layout"] = None  # no layout: client known by its client file
-        self.assertEqual(odoo.find_task("/elsewhere", "acme/999 : x", self.settings), ("acme", "999"))
+        self.assertEqual(odoo.find_task("/elsewhere", "odoo/acme/999 : x", self.settings), ("acme", "999"))
+        self.assertEqual(odoo.find_task("/elsewhere", "[999] acme : x", self.settings), ("acme", "999"))
+        self.assertEqual(odoo.find_task("/elsewhere", "perso/acme/999 : x", self.settings), (None, None))
 
     def context(self, cwd, title="", now=None, session="s1"):
         transcript = touch(f"{self.dir}/t.jsonl", json.dumps({"type": "custom-title", "customTitle": title}) + "\n"
@@ -177,13 +181,13 @@ class TestOdoo(unittest.TestCase):
 
     def test_context_worktree(self):
         wt = self.worktree()
-        text = self.context(wt, "acme/1234567 : implementation - big feature")
+        text = self.context(wt, "odoo/acme/1234567 : implementation - big feature")
         self.assertIn("Odoo task 1234567 of client acme (version 18.0).", text)
         self.assertIn(f"Task file: {self.task}.", text)
         self.assertIn(f"worktree {wt} (branch 18.0-1234567-x) -> work and commit only there, never in the main repo "
                       f"{self.repo}.", text)
         self.assertIn("`odoo-task-db status odoo18_acme 1234567`", text)
-        self.assertIn('Session name already set: "acme/1234567 : implementation - big feature"', text)
+        self.assertIn('Session name already set: "odoo/acme/1234567 : implementation - big feature"', text)
         self.assertNotIn("base branch", text)
         self.assertFalse(self.asked)
         text = self.context(wt)  # no name: task from the worktree, no rename line
@@ -198,7 +202,7 @@ class TestOdoo(unittest.TestCase):
 
     def test_context_main_repo(self):
         os.makedirs(f"{self.repo}/addons")
-        text = self.context(f"{self.repo}/addons", "acme/1234567 : analysis - x")
+        text = self.context(f"{self.repo}/addons", "odoo/acme/1234567 : analysis - x")
         self.assertIn(f"WARNING: no worktree for this task, the session is in the main repo {self.repo}.", text)
         self.assertIn("origin/<default branch>", text)
         self.assertNotIn("odoo-task-db", text)
@@ -208,16 +212,16 @@ class TestOdoo(unittest.TestCase):
 
     def test_context_from_labels(self):
         # name without task (e.g. after /clear): the labels of session-labels give it
-        now = {"title": "acme : notes", "labels": {"project": "odoo/acme", "task": "odoo/acme/1234567"}}
+        now = {"title": "odoo/acme : notes", "labels": {"project": "odoo/acme", "task": "odoo/acme/1234567"}}
         text = self.context("/elsewhere", now=now)
         self.assertIn("Odoo task 1234567 of client acme", text)
-        self.assertIn('Session name already set: "acme : notes"', text)
+        self.assertIn('Session name already set: "odoo/acme : notes"', text)
 
     def test_context_no_task(self):
-        self.assertEqual(self.context("/elsewhere", "acme : release notes"), "")
+        self.assertEqual(self.context("/elsewhere", "odoo/acme : release notes"), "")
         self.assertTrue(self.asked)
         self.assertEqual(self.context("/elsewhere", now={"labels": {"project": "odoo/acme", "task": "odoo/acme/x"}}), "")
-        self.assertEqual(self.context("/elsewhere", "outils : x"), "")
+        self.assertEqual(self.context("/elsewhere", "tools/x : y"), "")
         self.assertEqual(odoo.context({"cwd": "/"}, {}), "")  # no conf
         self.assertEqual(odoo.context(None, self.settings), "")
 

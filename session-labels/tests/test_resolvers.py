@@ -372,27 +372,31 @@ class TestSessionName(Base):
         return session_name.resolve({"title": title, "cwd": cwd, "transcript": transcript}).get("labels")
 
     def test_name_with_item(self):
-        self.assertEqual(self.resolve("acme/1234 : analysis - monthly report - draft"),
+        self.assertEqual(self.resolve("work/acme/1234 : analysis - monthly report - draft"),
                          {"area": "work", "project": "work/acme", "task": "work/acme/1234", "phase": "analysis",
                           "subject": "monthly report - draft", "file": self.report})
         self.assertEqual(self.resolve("[99] acme : review pull/7 - old"),  # former form
                          {"area": "work", "project": "work/acme", "task": "work/acme/99", "phase": "review pull/7",
                           "subject": "old", "file": self.closed})  # archived item
-        self.assertEqual(self.resolve("site/reseau-cpl : network")["file"], self.cpl)  # category folder
+        self.assertEqual(self.resolve("[99] work/acme : x")["task"], "work/acme/99")  # former form with the area
+        self.assertEqual(self.resolve("home/acme/1234 : x"), None)  # wrong area: not a project of the layout
+        self.assertEqual(self.resolve("home/site/reseau-cpl : network")["file"], self.cpl)  # category folder
         # item without a file yet: the task all the same
-        self.assertEqual(self.resolve("acme/5 : implementation - new"),
+        self.assertEqual(self.resolve("work/acme/5 : implementation - new"),
                          {"area": "work", "project": "work/acme", "task": "work/acme/5", "phase": "implementation",
                           "subject": "new"})
 
     def test_name_without_item(self):
-        self.assertEqual(self.resolve("site : analysis - cpl buanderie"),
+        self.assertEqual(self.resolve("home/site : analysis - cpl buanderie"),
                          {"area": "home", "project": "home/site", "subject": "analysis - cpl buanderie"})
+        self.assertEqual(self.resolve("work/acme : review pull/7 - login"),
+                         {"area": "work", "project": "work/acme", "subject": "review pull/7 - login"})
         # file: the closest item file among the ones read, and its task
-        found = self.resolve("site : cpl buanderie", cwd=f"{self.home}/site", read=["tasks/infra/reseau-cpl.md"])
+        found = self.resolve("home/site : cpl buanderie", cwd=f"{self.home}/site", read=["tasks/infra/reseau-cpl.md"])
         self.assertEqual((found["file"], found["task"]), (self.cpl, "home/site/reseau-cpl"))
         home = os.path.expanduser("~")
         if self.cpl.startswith(home + os.sep):  # ~ form
-            found = self.resolve("site : cpl buanderie", read=["~" + self.cpl[len(home):]])
+            found = self.resolve("home/site : cpl buanderie", read=["~" + self.cpl[len(home):]])
             self.assertEqual(found["file"], self.cpl)
 
     def test_without_name(self):
@@ -405,10 +409,10 @@ class TestSessionName(Base):
                          {"area": "home", "project": "home/site"})
         # attached folder, unknown project, no layout
         self.assertEqual(self.resolve("x", cwd=f"{self.dir}/src/site"), {"area": "home", "project": "home/site"})
-        self.assertEqual(self.resolve("unknown : x"), None)
-        self.assertEqual(self.resolve("unknown : x", cwd=f"{self.work}/acme"), {"area": "work", "project": "work/acme"})
+        self.assertEqual(self.resolve("work/unknown : x"), None)
+        self.assertEqual(self.resolve("work/unknown : x", cwd=f"{self.work}/acme"), {"area": "work", "project": "work/acme"})
         os.remove(f"{self.dir}/conf/layout.conf")
-        self.assertEqual(self.resolve("acme/1234 : x", cwd=f"{self.work}/acme"), None)
+        self.assertEqual(self.resolve("work/acme/1234 : x", cwd=f"{self.work}/acme"), None)
 
 
 if __name__ == "__main__":

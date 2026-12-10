@@ -26,7 +26,7 @@ Claude Code plugin: what each session works on, as **labels per time range** (`p
 Keys are free text; the plugins agree on these (consumers: [Vocabulary consumed](../README.md#vocabulary-consumed)).
 
 - produced by the built-in resolver `session-name`: `area`, `project`, `task`, `file`, `subject`, `phase` (it reads no label: only the session title, cwd and transcript)
-- layout (`layout.conf`, "Layout" below): `area` = space, `project` = `<space>/<project>`, `task` = `<space>/<project>/<item>` (a work item, also the task-status key), `file` = the item file
+- layout (`layout.conf`, "Layout" below): `area` = the first level (e.g. `odoo`, `perso`, `tools`), `project` = `<area>/<project>`, `task` = `<area>/<project>/<task>` (also the task-status key), `file` = the task file
 - produced by the resolvers of other plugins: task-status (`task`, `file`, `project`, `phase`, `pass`), session-labels-odoo (`project`, `task`, `activity`, `subject`, `file`)
 - by hand: any key, `session-labels set key=value`
 - read by session-labels itself: `file` (the resolvers run again at each prompt while the session has none) and the origin `manual` (kept over any resolver, inherited after `/clear`)
@@ -83,22 +83,22 @@ Rules:
 
 ## Layout
 
-Spaces, projects and work items on disk, and the session names: `layout.conf` in the config dir (example `layout.conf.example`; without it: no layout), one directive per line (words split on spaces, `#` comments, `~` allowed):
+Areas, projects and tasks on disk, and the session names: `layout.conf` in the config dir (example `layout.conf.example`; without it: no layout), one directive per line (words split on spaces, `#` comments, `~` allowed):
 
 | directive | meaning |
 |---|---|
-| `items <folder>` | folder of the work items in a project folder (default `tasks`) |
-| `archive <folder>` | sub-folder of the items folder with the closed items (default `archive`) |
-| `project <space> <dir>/*` | every folder of `<dir>` is a project of `<space>` (hidden ones left out) |
-| `project <space>/<name> <dir>` | `<dir>` is the project `<name>` |
-| `attach <space>/<name> <dir>` | extra folder of a project (a cwd there -> the project; no items) |
+| `items <folder>` | folder of the task files in a project folder (default `tasks`) |
+| `archive <folder>` | sub-folder of the items folder with the closed tasks (default `archive`) |
+| `project <area> <dir>/*` | every folder of `<dir>` is a project of `<area>` (hidden ones left out) |
+| `project <area>/<name> <dir>` | `<dir>` is the project `<name>` |
+| `attach <area>/<name> <dir>` | extra folder of a project (a cwd there -> the project; no items) |
 | `exclude <dir>` | not a project (e.g. code under a `<dir>/*` folder) |
-| `item <space>[/<name>] <regex>` | item of a file name = the regex matched at its start, then `-<slug>` or nothing (default `.+`: the whole name); a project line wins |
+| `item <area>[/<name>] <regex>` | task (item) of a file name = the regex matched at its start, then `-<slug>` or nothing (default `.+`: the whole name); a project line wins |
 
-- the most specific folder wins (`attach` / `project` / `exclude` inside a `<dir>/*`); project names are unique across spaces (a session name gives the name only, the space is deduced)
+- the most specific folder wins (`attach` / `project` / `exclude` inside a `<dir>/*`); project names are unique across areas (a former session name gives the name only, the area is deduced)
 - item file: `<project folder>/<items>/[<category>/]<item>[-<slug>].md` (one optional category level, not in the key; `README.md`, `CLAUDE.md` never items); closed: the same under `<items>/<archive>/`
-- session name: `<project>/<item> : <phase> - <subject>` (no space around `/`), without an item `<project> : <subject>`; `<project>` = the project name, the space is deduced (no space, `/`, `:`, `[`, `]` in project and item); with an item the first ` - ` ends the phase (the subject may hold others, the phase cannot) and without ` - ` there is no phase; without an item all the rest is the subject. Phase = free text, lowercase (the task-status phase key: `analysis`, `review pull/12`). Former names `[<item>] <project> : ...` are still read (same rules); `format_name` writes the current form
-- API (`layout.py`, standard library; `sys.path.insert(0, <plugin root>)`, `import layout`): `load(path=None) -> Layout` (falsy without conf), `parse_name(title) -> {item, project, phase, subject} | None`, `format_name(project, subject, item="", phase="")`; `Layout`: `projects()`, `project(name_or_key) -> Project(area, name, folder) | None`, `key_of(path) -> {area, project, task, item, file, archived} | None`, `locate(path) -> (Project | None, attached)`, `project_folder(key)`, `items_folder(key)`, `archive_folder(key)`, `item_files(key, archived=False)`, `item_file(task_key)`, `item_of(key, filename)`
+- session name, starting with the full key (as task-status, side-panel, collect-usage): `<area>/<project>/<task> : <phase> - <subject>` (= the task-status key), without a task `<area>/<project> : <subject>` (= the project label); no space around `/`, a segment holds no space, `/`, `:`, `[`, `]`; 2 segments = area / project, 3 = area / project / task, anything else is not a session name. With a task the first ` - ` ends the phase (the subject may hold others, the phase cannot) and without ` - ` there is no phase; without a task all the rest is the subject (`odoo/acme : review pull/312 - export`: subject only). Phase = free text, lowercase (the task-status phase key: `analysis`, `review pull/12`). E.g. `odoo/acme/4321 : implementation - sepa export`, `perso/home-assistant/dashboard : analysis - energy view` (the category folder is not in the key), `perso/home-assistant : zigbee down`. Former names `[<task>] <project> : ...` (`<project>` = name or `<area>/<name>`) are still read (same rules, area deduced through the layout); `format_name` writes the current form
+- API (`layout.py`, standard library; `sys.path.insert(0, <plugin root>)`, `import layout`): `load(path=None) -> Layout` (falsy without conf), `parse_name(title) -> {area, project, item, phase, subject} | None` (`project` = the name, `area` '' for a former name), `name_ref(parsed) -> <area>/<project> | former project` (for `Layout.project`), `format_name(project, subject, item="", phase="")` (`project` = the key `<area>/<project>`; a bare name gets its area from `load()`); `Layout`: `projects()`, `project(name_or_key) -> Project(area, name, folder) | None`, `key_of(path) -> {area, project, task, item, file, archived} | None`, `locate(path) -> (Project | None, attached)`, `project_folder(key)`, `items_folder(key)`, `archive_folder(key)`, `item_files(key, archived=False)`, `item_file(task_key)`, `item_of(key, filename)`
 
 ## Resolvers
 
@@ -109,7 +109,7 @@ Scripts that deduce the labels of a session: `<command> resolve`, JSON on stdin 
 - `resolvers.conf` in `<data>/config/` (`$SESSION_LABELS_CONFIG` overrides; `session-labels config-dir` prints it; the old `~/.config/session-labels` is moved there on first use; [Data and settings](../README.md#data-and-settings)), optional, example `resolvers.conf.example`: one command per line (split on spaces, no quoting; empty lines and lines starting with `#` ignored), in priority order (first value per key wins; they run side by side, 10 s each at most; a failing one keeps its labels this time); a command is run as `<command> resolve`, `~` expanded, `.py` run by `python3`; a line with only `session-name` = the built-in resolver, with only a source name = that registered resolver; a command with the file name of a registered resolver runs instead of it, from this line. Without registered resolvers nor file: `session-name` only
 - label valid from the start of the current title (start of session for the 1st title, else the rename time; from now for a key changed meanwhile); a key no resolver gives any more -> ended; a `manual` label is never replaced
 
-- **session-name** (`resolvers/session_name.py`): from the layout ("Layout" below; without `layout.conf` it gives nothing). A session name of a known project -> `area`, `project`, `subject`, `phase`; with an item: `task` and `file` = its item file (open, else archived); without: `file` = the item file of the project closest to the subject (name, 1st `# ` title) **among the ones read in the session** (path in the transcript: absolute, with `~` or relative to the cwd), and its `task`. Otherwise, a cwd in a project or attached folder -> `area`, `project`, and `file` / `task` of the only item file of the project read in the session. No call to task-status
+- **session-name** (`resolvers/session_name.py`): from the layout ("Layout" below; without `layout.conf` it gives nothing). A session name of a known project -> `area`, `project`, `subject`, `phase`; with a task: `task` and `file` = its item file (open, else archived); without: `file` = the item file of the project closest to the subject (name, 1st `# ` title) **among the ones read in the session** (path in the transcript: absolute, with `~` or relative to the cwd), and its `task`. Otherwise, a cwd in a project or attached folder -> `area`, `project`, and `file` / `task` of the only item file of the project read in the session. No call to task-status
 - **old sessions** (`resolve --all | <session>...`): transcripts of `~/.claude/projects` (`$CLAUDE_CONFIG_DIR`) read again; resolvers called once per title (time of a title = last dated entry before it; no title: cwd only), labels from the start of the range, a key no longer given ends at the next title; `--all` = sessions without any resolver label; a key the session already has (any origin) is never written, another proposed value is reported ("kept"); unknown session added to `sessions` / `titles`; preview by default, `--apply`: one transaction, backup `backup-before-resolve-<date>.db` first
 - external example: `odoo_labels.py` of the plugin session-labels-odoo (`project`, `task`, `activity`, `subject`, `file`)
 

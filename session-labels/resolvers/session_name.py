@@ -6,11 +6,11 @@ Usage: session_name.py resolve   {session, cwd, title, transcript} on stdin -> {
 Conf: the layout (layout.py, layout.conf of the config dir); without it the resolver gives nothing.
 Labels given: area, project, task, file, subject, phase (it reads no label). Needs grep on the PATH (reads the
 transcript). No call to task-status.
-- name `<project>/<item> : [<phase> - ]<subject>` or `<project> : <subject>` (layout.parse_name) of a known project
-  -> area, project (`<space>/<project>`), subject, phase; with an item: task (`<project key>/<item>`) and file = its
-  item file (open, else archived); without an item: file = the item file of the project closest to the subject
-  (name, 1st `# ` title) among the ones the session read (path in the transcript: absolute, with ~ or relative to the
-  cwd), and its task
+- name `<area>/<project>/<task> : [<phase> - ]<subject>` or `<area>/<project> : <subject>` (layout.parse_name; former
+  `[<task>] <project> : ...` too) of a known project -> area, project (`<area>/<project>`), subject, phase; with a
+  task: task (`<project key>/<item>`) and file = its item file (open, else archived); without a task: file = the item
+  file of the project closest to the subject (name, 1st `# ` title) among the ones the session read (path in the
+  transcript: absolute, with ~ or relative to the cwd), and its task
 - else, cwd in a project folder or an attached folder -> area, project; file = the only item file of the project
   read in the session, and its task
 """
@@ -90,7 +90,7 @@ def resolve(payload, conf=None):
         return {}
     cwd, transcript = payload.get("cwd") or "", payload.get("transcript") or ""
     name = layout.parse_name(payload.get("title") or "")
-    project = lay.project(name["project"]) if name else None
+    project = lay.project(layout.name_ref(name)) if name else None
     if project:
         key = f"{project.area}/{project.name}"
         labels = {"area": project.area, "project": key, "subject": name["subject"]}

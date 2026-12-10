@@ -1,6 +1,6 @@
 {
   "name": "session-labels",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Labels of each Claude session per time range (project, task, file, phase...), set by resolvers (session name, cwd) or by hand, kept after /clear; CLI session-labels, view labels_v1 / sessions_v1 for readers",
   "types": "./types/index.d.ts"
 }

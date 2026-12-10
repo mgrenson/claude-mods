@@ -23,47 +23,81 @@ def write(path, text=""):
     return path
 
 
+def name(area, project, item="", phase="", subject=""):
+    return {"area": area, "project": project, "item": item, "phase": phase, "subject": subject}
+
+
 class TestNames(unittest.TestCase):
-    def test_parse(self):
+    def test_parse_task(self):
         parse = layout.parse_name
-        self.assertEqual(parse("bozar/6733846 : implementation - rapport suivi des so"),
-                         {"item": "6733846", "project": "bozar", "phase": "implementation",
-                          "subject": "rapport suivi des so"})
-        self.assertEqual(parse("acme/6526257 : Analysis - rapport - suivi"),  # subject holding ` - `
-                         {"item": "6526257", "project": "acme", "phase": "analysis", "subject": "rapport - suivi"})
-        self.assertEqual(parse("home-assistant/dashboard : review pull/12 - vue énergie"),
-                         {"item": "dashboard", "project": "home-assistant", "phase": "review pull/12",
-                          "subject": "vue énergie"})
-        # with an item but no ` - `: subject only
-        self.assertEqual(parse("site/dash : energy"), {"item": "dash", "project": "site", "phase": "", "subject": "energy"})
-        # without an item: never a phase (review without a task included)
-        self.assertEqual(parse("site : analysis - energy"),
-                         {"item": "", "project": "site", "phase": "", "subject": "analysis - energy"})
-        self.assertEqual(parse("bozar : review pull/312 - sujet"),
-                         {"item": "", "project": "bozar", "phase": "", "subject": "review pull/312 - sujet"})
-        for bad in ("", "no colon", "two words : x", "site :", "site / x : y", "a/b/c : x", "site/ : x",
-                    "[a b] site : x", "site/x y : z"):
-            self.assertIsNone(parse(bad), bad)
+        self.assertEqual(parse("odoo/bozar/6733846 : implementation - rapport suivi des so"),
+                         name("odoo", "bozar", "6733846", "implementation", "rapport suivi des so"))
+        self.assertEqual(parse("odoo/shared/cl-plugins : implementation - cl et les plugins"),
+                         name("odoo", "shared", "cl-plugins", "implementation", "cl et les plugins"))
+        self.assertEqual(parse("tools/claude-mods/task-status-transitions : brainstorming - x"),
+                         name("tools", "claude-mods", "task-status-transitions", "brainstorming", "x"))
+        self.assertEqual(parse("perso/home-assistant/dashboard : implementation - vue énergie"),
+                         name("perso", "home-assistant", "dashboard", "implementation", "vue énergie"))
+        self.assertEqual(parse("odoo/acme/6526257 : Analysis - rapport - suivi"),  # subject holding ` - `
+                         name("odoo", "acme", "6526257", "analysis", "rapport - suivi"))
+        self.assertEqual(parse("perso/home-assistant/dashboard : review pull/12 - vue énergie"),
+                         name("perso", "home-assistant", "dashboard", "review pull/12", "vue énergie"))
+        # no ` - `: subject only
+        self.assertEqual(parse("perso/site/dash : energy"), name("perso", "site", "dash", "", "energy"))
+
+    def test_parse_project(self):
+        parse = layout.parse_name
+        # without a task: never a phase (review without a task included)
+        self.assertEqual(parse("perso/home-assistant : panne zigbee"), name("perso", "home-assistant", subject="panne zigbee"))
+        self.assertEqual(parse("odoo/bozar : review pull/312 - export sepa"),
+                         name("odoo", "bozar", subject="review pull/312 - export sepa"))
+        self.assertEqual(parse("perso/site : analysis - energy"), name("perso", "site", subject="analysis - energy"))
+
+    def test_parse_bad(self):
+        for bad in ("", "no colon", "site : x", "a/b/c/d : x", "two words/x : y", "odoo/bozar :", "odoo / bozar : x",
+                    "odoo/ bozar : x", "odoo /bozar : x", "odoo/bozar /1 : x", "odoo//1 : x", "/bozar : x",
+                    "odoo/bozar/ : x", "odoo/ : x", "[a b] site : x", "odoo/bozar/x y : z", "odoo/[b] : x"):
+            self.assertIsNone(layout.parse_name(bad), bad)
 
     def test_parse_former(self):
         parse = layout.parse_name
         self.assertEqual(parse("[6526257] acme : Analysis - rapport - suivi"),
-                         {"item": "6526257", "project": "acme", "phase": "analysis", "subject": "rapport - suivi"})
-        self.assertEqual(parse("[dash] site : review pull/12 - energy"),
-                         {"item": "dash", "project": "site", "phase": "review pull/12", "subject": "energy"})
-        self.assertEqual(parse("[dash] site : energy"), {"item": "dash", "project": "site", "phase": "", "subject": "energy"})
-        self.assertEqual(parse("[12] work/site : x")["project"], "work/site")
+                         name("", "acme", "6526257", "analysis", "rapport - suivi"))
+        self.assertEqual(parse("[dash] site : review pull/12 - energy"), name("", "site", "dash", "review pull/12", "energy"))
+        self.assertEqual(parse("[dash] site : energy"), name("", "site", "dash", "", "energy"))
+        self.assertEqual(parse("[12] work/site : x"), name("", "work/site", "12", "", "x"))
+        self.assertEqual(layout.name_ref(parse("[12] work/site : x")), "work/site")
+        self.assertEqual(layout.name_ref(parse("[12] site : x")), "site")
+        self.assertEqual(layout.name_ref(parse("work/site/12 : x")), "work/site")
 
     def test_format_round_trip(self):
         fmt = layout.format_name
-        self.assertEqual(fmt("work/acme", "report", "12", "Analysis"), "acme/12 : analysis - report")
-        self.assertEqual(fmt("acme", "report", "12"), "acme/12 : report")
-        self.assertEqual(fmt("acme", "a - b"), "acme : a - b")
-        self.assertEqual(fmt("work/acme", "review pull/3 - x"), "acme : review pull/3 - x")
-        for args in (("acme", "a - b", "12", "review pull/3"), ("acme", "a - b", "x-y", "analysis"), ("acme", "a - b")):
+        self.assertEqual(fmt("work/acme", "report", "12", "Analysis"), "work/acme/12 : analysis - report")
+        self.assertEqual(fmt("work/acme", "report", "12"), "work/acme/12 : report")
+        self.assertEqual(fmt("work/acme", "a - b"), "work/acme : a - b")
+        self.assertEqual(fmt("work/acme", "review pull/3 - x"), "work/acme : review pull/3 - x")
+        for args in (("work/acme", "a - b", "12", "review pull/3"), ("home/site", "a - b", "x-y", "analysis"),
+                     ("work/acme", "a - b")):
             parsed = layout.parse_name(fmt(*args))
-            self.assertEqual((parsed["project"], parsed["subject"], parsed["item"], parsed["phase"]),
+            self.assertEqual((layout.name_ref(parsed), parsed["subject"], parsed["item"], parsed["phase"]),
                              args + ("",) * (4 - len(args)))
+
+    def test_format_bare_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = os.path.realpath(tmp)
+            os.makedirs(f"{d}/work/acme")
+            write(f"{d}/conf/layout.conf", f"project work {d}/work/*\nproject home/site {d}/site\n")
+            old = os.environ.get("SESSION_LABELS_CONFIG")
+            os.environ["SESSION_LABELS_CONFIG"] = f"{d}/conf"
+            try:
+                self.assertEqual(layout.format_name("acme", "report", "12", "analysis"), "work/acme/12 : analysis - report")
+                self.assertEqual(layout.format_name("site", "x"), "home/site : x")
+                self.assertEqual(layout.format_name("unknown", "x", "1"), "unknown/1 : x")  # unknown: kept bare
+            finally:
+                if old is None:
+                    os.environ.pop("SESSION_LABELS_CONFIG")
+                else:
+                    os.environ["SESSION_LABELS_CONFIG"] = old
 
 
 class TestLayout(unittest.TestCase):
