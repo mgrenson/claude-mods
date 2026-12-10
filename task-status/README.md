@@ -74,6 +74,10 @@ What it pushes uses the block vocabulary of side-panel ([README](../side-panel/R
   `task-status github --json '<pr>'` -> phases of the `github` mapping of the profile (`pr` open -> done, review
   APPROVED -> done / CHANGES_REQUESTED -> ko, release MERGED -> done), field `pr` when it is a new PR, origin `github`;
   applied once per change of the PR, so a state set by hand afterwards stays; the PR link is then left to github-link
+- a phase before the `pr` phase of the mapping turns active again (UAT feedback, reopening) while the PR of the field
+  `pr` is merged / closed (or the release phase is done): field `pr` emptied (origin `task-status`, event `pr-dropped`)
+  -> github-link looks again at the branch and finds the next PR; the old one, still the head of a reused branch, is
+  ignored while not open
 - API for the plugins that extend it: `$.taskStatus.profiles({ source, dir })` gives a folder of profiles, kept in the
   base (meta `profiles.dirs`, one folder per source) so the CLI finds it out of Claude Code too
 - API `$.taskStatus.cli()`: path of the task-status CLI of the installed plugin (`<plugin root>/bin/task-status`);

@@ -142,7 +142,7 @@ From the plugin folder: `python3 -m unittest discover -s tests`, `claude plugin 
 need the session-labels CLI (`$SESSION_LABELS_CLI`, by default `../session-labels/bin/session-labels`; skipped without it) and the profile `odoo-ps` of
 `../task-status-odoo-ps/profiles` (given with `give_dirs`).
 - `test_task_status.py`: given profile folders, `keys.conf` keys and profiles, create / set / passes / unknown names,
-  `find_task`, `list`, `pane` (badges, waits, `done_next`, title without key prefix), GitHub mapping, session task,
+  `find_task`, `list`, `pane` (badges, waits, `done_next`, title without key prefix), GitHub mapping (field pr emptied when going back before pr with a merged PR), session task,
   `new_key`, labels through the view `labels_v1` (value at T, ended left out, `bind_start`, base without the view),
   CLI `new` / `use` / `set`, resolver answers (binding, by label `task` / `file`, none, phase / pass, `since`, errors),
   seed of `bindings` from `labels_v1` (once, read only, waits for the view, no CLI call in the resolver), `use` over

@@ -51,7 +51,7 @@ fields: [flow, waiting, next, pr]
 done_next: cl clean {client} (archives the notes, drops the DB and the worktree of the task)
 notes:
   - "flow: branch (the dev branch goes to staging: pr -> uat ∥ review -> release) or staging (PR merged on the only staging for the validation: pr -> review -> release -> uat; each fix = new branch + new PR, implementation to release replayed); default: UAT_FLOW of the client CLAUDE.md, else ask me when entering the PR phase"
-  - "pr: <org>/<repo>#<n> of the open PR; a new PR replaces the previous one; pr / review / release states come from GitHub (written by task-status from github-link, origin github)"
+  - "pr: <org>/<repo>#<n> of the open PR; a new PR replaces the previous one; back before pr with a merged / closed PR (or release done) -> field emptied by task-status; pr / review / release states come from GitHub (written by task-status from github-link, origin github)"
   - "after a KO (UAT or Review): implementation active again; ask me, depending on the size of the fix, whether quality and local-validation must be redone (yes -> todo, no -> stay done)"
   - session arriving midway (review of someone else's PR, resume...) -> previous phases done / skipped
 # share of each phase for the calls of the old sessions whose phase was not deduced (dispatch.py)

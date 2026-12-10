@@ -481,6 +481,36 @@ class TestGithub(Base):
         self.assertEqual(self.github(ref="odoo-ps/acme#13", number=13), "changed: pr")
         self.assertEqual(self.st()["fields"]["pr"], "odoo-ps/acme#13")
 
+    def test_back_before_pr_drops_a_merged_pr(self):
+        self.github(state="MERGED")
+        self.set("odoo/acme/4321", "review=active")  # after the pr phase: field kept
+        self.assertEqual(self.st()["fields"]["pr"], "odoo-ps/acme#12")
+        self.set("odoo/acme/4321", "impl=active")  # back before pr (UAT feedback, reopening): a new PR will come
+        self.assertNotIn("pr", self.st()["fields"])
+        origin = self.conn.execute("SELECT origin FROM events WHERE name = 'pr' AND value = ''").fetchone()
+        self.assertEqual(origin, ("task-status",))
+        self.assertEqual(self.github(state="MERGED"), "unchanged")  # same old PR seen again from the branch
+        self.assertEqual(self.github(state="MERGED", reviewDecision="APPROVED"), "unchanged")  # set aside
+        self.assertEqual(self.st()["phases"]["release"], "done")  # untouched by the old PR (set by its merge)
+        self.assertEqual(self.github(ref="odoo-ps/acme#13", number=13), "changed: pr")
+        self.assertEqual(self.st()["fields"]["pr"], "odoo-ps/acme#13")
+
+    def test_back_before_pr_after_a_release_without_github_event(self):
+        # task migrated done: field pr and release done, no github event yet
+        self.set("odoo/acme/4321", "pr=ok", "uat=ok", "review=ok", "release=ok", "pr=odoo-ps/acme#12")
+        self.set("odoo/acme/4321", "analysis=active", "impl=todo", "pr=todo", "release=todo")
+        self.assertNotIn("pr", self.st()["fields"])
+        self.assertEqual(self.github(state="MERGED"), "unchanged")  # old PR, head of the reused branch
+        st = self.st()
+        self.assertEqual((st["phases"]["pr"], st["phases"]["release"]), ("todo", "todo"))
+        self.assertEqual(self.github(ref="odoo-ps/acme#13", number=13), "changed: pr pr")
+        self.assertEqual(self.st()["fields"]["pr"], "odoo-ps/acme#13")
+
+    def test_back_before_pr_keeps_an_open_pr(self):
+        self.github(reviewDecision="CHANGES_REQUESTED")
+        self.set("odoo/acme/4321", "impl=active")  # fix of a review: same PR
+        self.assertEqual(self.st()["fields"]["pr"], "odoo-ps/acme#12")
+
     def test_without_mapping_or_pr(self):
         self.new("shared/x")
         out = self.run_cli("github", "--task", "shared/x", "--json", json.dumps(self.PR))

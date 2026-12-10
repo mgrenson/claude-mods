@@ -52,6 +52,9 @@ the session):
   task-status github --json '<pr>'      state of the PR of the task ({ref, number, url, state, reviewDecision}, as
                                         github-link publishes it) -> phases of the profile `github` mapping (origin github)
                                         and field pr; applied once per change of the PR (a later manual state stays)
+                                        a phase before the mapped pr phase active again while that PR is merged /
+                                        closed (or release done): set empties the field pr (origin task-status,
+                                        event pr-dropped); that PR, while not open, is ignored afterwards
   task-status profiles [--source S --dir D]   folders of profiles given by other plugins ({source: dir} in meta,
                                         replaced per source, removed with an empty dir); prints the folders and names
   task-status config-dir                prints the settings dir (profiles/, keys.conf)
@@ -849,6 +852,27 @@ def parse_pairs(profile, pairs):
     return phases, fields
 
 
+def stale_pr(conn, key, profile, order, current, phases):
+    """True when a phase before the `pr` phase of the github mapping turns active again while the field pr holds a
+    PR no longer open (last github state MERGED / CLOSED, or release phase done): a new PR will come, from the branch."""
+    mapping = profile.get("github") or {}
+    before, ref = current["phases"], current["fields"].get("pr")
+    if mapping.get("pr") not in order or not ref:
+        return False
+    early = order[:order.index(mapping["pr"])]
+    if not any(v == "active" and before.get(k) != "active" and k in early for k, v in phases.items()):
+        return False
+    if mapping.get("release") and before.get(mapping["release"]) == "done":
+        return True
+    last = conn.execute("SELECT value FROM events WHERE task = ? AND name = 'github' ORDER BY ts DESC, rowid DESC "
+                        "LIMIT 1", (key,)).fetchone()
+    try:
+        pr = json.loads(last[0]) if last else {}
+    except ValueError:
+        return False
+    return pr.get("ref") == ref and pr.get("state") in ("MERGED", "CLOSED")
+
+
 def apply_set(conn, key, phases, fields, session="", origin="claude", ts=None):
     """Write phase states and fields of a task with their events; return the names that changed."""
     ts, current = ts or now(), state(conn, key)
@@ -866,6 +890,11 @@ def apply_set(conn, key, phases, fields, session="", origin="claude", ts=None):
         if value == "active" and (phase in seen or before.get(phase) in ("done", "ko")):
             add_event(conn, key, ts, session, f"pass:{phase}", reprise(order, before, after, phase), origin)
         changed.append(phase)
+    if origin != "github" and "pr" not in fields and stale_pr(conn, key, profile, order, current, phases):
+        add_event(conn, key, ts, session, "pr-dropped", current["fields"]["pr"], "task-status")
+        conn.execute("DELETE FROM fields WHERE task = ? AND name = 'pr'", (key,))
+        add_event(conn, key, ts, session, "pr", "", "task-status")
+        changed.append("pr")
     for name, value in fields.items():
         if name == "title":
             if value != current["title"]:
@@ -1044,6 +1073,9 @@ def apply_github(conn, key, pr, session=""):
     mapping = profile.get("github") or {}
     if not mapping or not isinstance(pr, dict) or not pr.get("ref"):
         return []
+    if pr.get("state") != "OPEN" and conn.execute("SELECT 1 FROM events WHERE task = ? AND name = 'pr-dropped' AND "
+                                                  "value = ?", (key, pr["ref"])).fetchone():
+        return []  # old PR set aside when the task went back before pr (still the head of the reused branch)
     snapshot = json.dumps({k: pr.get(k) for k in ("ref", "state", "reviewDecision")}, sort_keys=True)
     last = conn.execute("SELECT value FROM events WHERE task = ? AND name = 'github' ORDER BY ts DESC, rowid DESC "
                         "LIMIT 1", (key,)).fetchone()
