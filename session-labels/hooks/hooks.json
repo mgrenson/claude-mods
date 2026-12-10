@@ -1,5 +1,5 @@
 {
-  "description": "Notes each session (transcript, cwd, title) at its start and at each prompt; labels kept after /clear (base in the plugin data dir)",
+  "description": "Notes each session (transcript, cwd, title) at its start and at each prompt; labels kept after /clear (base in the plugin data dir); sets the session name (grammar of layout.py)",
   "modules": [
     "./register.ts"
   ],
@@ -12,6 +12,11 @@
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/session_labels.py\" observe --hook || true",
             "async": true,
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/session_labels.py\" title --hook 2>/dev/null || true",
+            "timeout": 10
           }
         ]
       }
@@ -24,6 +29,11 @@
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/session_labels.py\" observe --hook || true",
             "async": true,
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/session_labels.py\" title --hook 2>/dev/null || true",
+            "timeout": 10
           }
         ]
       }

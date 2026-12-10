@@ -17,6 +17,12 @@ Claude Code plugin: what each session works on, as **labels per time range** (`p
 - `labels(session, ts_from, key, value, origin)` (read by the other plugins through the view `labels_v1`, see "Contract for readers"): valid from `ts_from` to the next label of the same key (empty `ts_from` = start of session, empty value = end of the label); UTC times `YYYY-MM-DDTHH:MM:SS.mmmZ`
 - `origin`: `manual` (set by hand), a resolver name (e.g. `task-status`, `odoo_labels`), `migrated`; a write of another origin never replaces a `manual` label
 - `SessionStart` and `UserPromptSubmit` hooks (async) -> `observe --hook`: notes the session (`sessions`: transcript, cwd, pid) and each title change (`titles`: transcript title, else the `-n` / `--name` of the launch, read from the `claude` process in `/proc`: see "Limits")
+- session name set by a hook (`title --hook`, synchronous, short timeout, always exit 0, prints only when the name changes; `session_title.py`), in the grammar of the layout (`<area>/<project>/<task> : <phase> - <subject>`, without a task `<area>/<project> : <subject>`, see "Layout"):
+  - a name outside that grammar (a free name) is never touched; no layout, or a cwd outside it: nothing
+  - first prompt of a session without a name: a task file of the project of the cwd cited in the prompt (absolute, `~`, relative to the cwd or to the project folder, `*` allowed, one file only) -> `<task key> : <phase> - <H1 of the file>` (H1 without the task at its start); else `<project key> : <start of the prompt>` (first line, markdown marks removed, lowercase, cut at a word within 50 characters); a prompt starting with `/` or `<`: nothing
+  - later prompts: a name without a task and a label `task` of the same project -> the task key is added (subject kept); a name with a task, label `task` = that key and its label `phase` changed -> phase replaced (a phase that only details it is kept: `review pull/7` for `review`)
+  - phase: the label `phase` of the session (given by a resolver such as task-status, not the one `session-name` reads from the name); for a task cited in the first prompt, and at `SessionStart` (resume: the labels may be old), the registered resolvers are asked with the labels `{task, file}` (3 s); none -> no phase. So session-labels names sessions without task-status, phases left out
+  - after `/clear` the name stays: the next prompts take over
 - resolvers (below): run again by `observe` when the title or the cwd changes, or while the session has no `file` label
 - after `/clear` (new session, same title): a session without a `manual` label gets, from its start, the current `manual` labels of the latest session with the same title
 - TS module (`hooks/register.ts`): publishes `$.state` `{session-labels, now}` = `{title, labels}` (`session-labels now --json`: current title, labels valid now; contract in `types/index.d.ts`). Read at `session.start` (+ 3 s, so the async `observe` hook has noted the session), at each end of turn and after a Bash command `session-labels` / `task-status`; written only when changed. Other plugins read it without a dependency (`$.state.get`, automatic redraw) or follow it with a `state.set` hook
@@ -152,6 +158,7 @@ session-labels resolve --all | <session>... [--apply] [--json]   # old sessions,
 session-labels resolvers [--source S --path P [--priority N]] [--json]   # lists the resolvers in order; with --source registers (empty --path removes)
 session-labels relabel <key> <old> <new>                      # replaces a value in every label of every session (task renamed, file moved)
 session-labels observe --hook                                 # the hook command (JSON on stdin), never fails
+session-labels title --hook                                   # the naming hook (JSON on stdin): prints {hookSpecificOutput: {sessionTitle}} when the name changes, never fails
 session-labels link [--dir D] [--force]                      # writes the shim D/session-labels (D: $SESSION_LABELS_LINK_DIR, else ~/.local/bin; mode 755)
 session-labels export DIR                                     # labels.tsv, titles.tsv, sessions.tsv into DIR
 session-labels import DIR [--apply]                           # adds the rows missing from the base (preview without --apply)
@@ -171,12 +178,13 @@ Time: ISO 8601, local time when without a zone.
 ## Files
 
 - `session_labels.py`: database, `observe`, resolvers, export / import, CLI
+- `session_title.py`: the session name set by the hook `title --hook`
 - `plugin_data.py`: data / config dir of the plugin (identical copy in each plugin)
 - `layout.py`: the layout (conf, session names, keys and folders), importable by other tools
 - `resolvers/session_name.py`: built-in resolver
 - `layout.conf.example`, `resolvers.conf.example`: copy to `<data>/config/` and adapt
-- `hooks/hooks.json`: `observe` on `SessionStart` / `UserPromptSubmit`; `hooks/register.ts`: `$.state` `now`, registers to plugin-backup
+- `hooks/hooks.json`: `observe` (async) and `title` (synchronous) on `SessionStart` / `UserPromptSubmit`; `hooks/register.ts`: `$.state` `now`, registers to plugin-backup
 - `bin/session-labels`: CLI launcher; `types/index.d.ts`: `SessionLabelsNow`
-- `tests/`: `test_session_labels.py`, `test_resolvers.py`, `test_layout.py`, `test_plugin_data.py`, `now.test.ts`
+- `tests/`: `test_session_labels.py`, `test_resolvers.py`, `test_layout.py`, `test_session_title.py`, `test_plugin_data.py`, `now.test.ts`
 
 Internals: `STRUCTURE.md`

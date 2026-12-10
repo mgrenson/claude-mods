@@ -7,9 +7,10 @@ Internals, for changing the code (usage: `README.md`). Python 3 standard library
 | file | role |
 |---|---|
 | `session_labels.py` | base, labels per time range, `observe` (hook), resolvers, backfill of old sessions, export / import (TSV), CLI, `link` (shim) |
+| `session_title.py` | the session name set by the hook `title --hook` (reads the base and the layout, writes nothing) |
 | `layout.py` | the layout (`layout.conf`): areas, projects, tasks, session names, keys of paths; API for other tools (README "Layout") |
 | `resolvers/session_name.py` | built-in resolver `session-name`: labels from the session name and the cwd (through `layout.py`), no call to task-status |
-| `hooks/hooks.json` | hooks `SessionStart` / `UserPromptSubmit` (async, timeout 60 s > lock wait 30 s + resolvers) -> `session_labels.py observe --hook` |
+| `hooks/hooks.json` | hooks `SessionStart` / `UserPromptSubmit`: `session_labels.py observe --hook` (async, timeout 60 s > lock wait 30 s + resolvers) and `title --hook` (synchronous, timeout 10 s, its stdout is the hook answer) |
 | `hooks/register.ts` | module: publishes `$.state` `{session-labels, now}`, API `$.sessionLabels` (`resolvers`, `cli`), `$.pluginBackup.register` at `session.start` (not awaited, errors swallowed) |
 | `types/index.d.ts` | contract `SessionLabelsNow`, declared in `PluginState` |
 | `plugin_data.py` | data / config dir of the plugin (identical copy in each plugin: keep them in sync) |
@@ -17,6 +18,7 @@ Internals, for changing the code (usage: `README.md`). Python 3 standard library
 | `bin/session-labels` | CLI wrapper (`session-labels link` writes a shim into `~/.local/bin`) |
 | `tests/test_session_labels.py` | labels, observe, CLI, export / import |
 | `tests/test_resolvers.py` | resolvers, `session-name`, backfill |
+| `tests/test_session_title.py` | session name set by the hook: first prompt, later prompts, resume, free names, subject |
 | `tests/test_layout.py` | layout conf, session names, `key_of`, folders of keys, CLI `key-of` |
 | `tests/test_plugin_data.py` | data / config dir, move of the old folders |
 | `tests/now.test.ts` | module |
@@ -87,6 +89,16 @@ flowchart LR
   transcript `custom-title`, else `-n` / `--name` of the `claude` process, `launch_name`; `claude_process` finds it
   through `/proc`, Linux only: without it no process, no launch name, `pid` 0), then `inherit`; resolvers run
   after the transaction. The CLI `observe` never fails (exit 0), so the hook never blocks a prompt.
+- `title --hook` (`session_title.hook` -> `propose`): current name = `session_title` of the hook input, else the
+  transcript title / launch name (as `observe`); a name `parse_name` does not read is left. Read-only: `labels_at`
+  (labels written by the async `observe` of the previous prompts, so one prompt late), `Layout.locate` / `key_of`.
+  Cited file: `PATH_RE` tokens ending `.md`, globbed, kept when `key_of` gives a task of the project of the cwd, used
+  only when exactly one task matches. Subject: `clean` (first line, sentence end, `SUBJECT_MAX` at a word, no trailing
+  stop word), `title_subject` (H1 without a leading task id). Phase: `label_phase` (label `phase` of the session when
+  its `task` is the key, origin not `session-name`), or `asked_phase` (`ask` of the registered resolvers, built-in
+  left out, `PHASE_TIMEOUT`, labels `{task, file}`; an answer about another task is ignored) for the first prompt
+  and at `SessionStart`. Prints `{hookSpecificOutput: {hookEventName, sessionTitle}}` only when the name changes;
+  any error: message on stderr (dropped by the hook command), exit 0.
 - `resolve`: each resolver gets `{session, cwd, title, transcript}`; they run side by side (`ask`, threads, bounded by
   `RESOLVER_TIMEOUT`), first value of a key in conf order wins; labels written from the start of the current title
   (`title_start`), or from now for a key changed since; keys a listed resolver wrote before and no one gives anymore
@@ -117,7 +129,7 @@ collect-usage, which therefore imports as is), `titles`, `sessions` (without `pi
 
 - `$.state` `{session-labels, now}` = `SessionLabelsNow` `{title, labels, error?}` (`types/index.d.ts`), read with
   `$.state.get` and followed by a `state.set` hook by task-status, collect-usage, side-panel, session-labels-odoo
-- CLI `session-labels`: `get`, `set`, `unset`, `list`, `now`, `resolve`, `resolvers`, `relabel`, `observe`, `link`, `export`, `import`, `db`, `config-dir`, `key-of` (no base: the layout only)
+- CLI `session-labels`: `get`, `set`, `unset`, `list`, `now`, `resolve`, `resolvers`, `relabel`, `observe`, `title`, `link`, `export`, `import`, `db`, `config-dir`, `key-of` (no base: the layout only)
 - SQL: the view `labels_v1` (contract, README "Contract for readers"), read by collect-usage (base attached
   read-only as `ctx`) and task-status (read-only connection); and `sessions_v1` (title and cwd of collect-usage `--unassigned`); readers never read the tables
 - reads from others: none (`session-name` no longer calls task-status: the task `project` comes from its resolver)
@@ -142,6 +154,10 @@ From the plugin folder: `python3 -m unittest discover -s tests` and `claude plug
 - `test_layout.py`: name grammar (2 / 3 segments, phase / subject split, former form, bad names, round trip with
   `format_name`, bare name resolved through the layout), defaults, projects (`<dir>/*`, fixed, wrong area, hidden,
   excluded), `key_of` (item, category, archive, not an item, attached, outside), folders of keys, `item_file` (open first), CLI `key-of` (text, `--json`, exit 1 outside)
+- `test_session_title.py`: first prompt (subject of the prompt, cited task file with or without a phase, glob, file of
+  a fixed project, several / other project / missing files, commands, outside the layout, no layout), free names never
+  touched, later prompts (task added, other project, phase updated, detail kept, phase of another task or of the name),
+  `SessionStart` (phase asked to the resolvers, title from the transcript), `clean` / `title_subject`, CLI never fails
 - `test_plugin_data.py`: data dir order (installed id, `CLAUDE_PLUGIN_DATA`, legacy), move of the old dirs, config dir
 - `test_resolvers.py`: `resolvers.conf`, priority and origins, manual kept, failed resolver keeps its labels, side by
   side with a timeout, observe triggers, `session-name` (name with an item: open / archived / category file, no file

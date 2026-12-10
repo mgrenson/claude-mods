@@ -40,7 +40,7 @@ To make Claude work this way: [CLAUDE.md snippet](#claudemd-snippet).
 | I want... | plugin | in the pane | needs | commands |
 |---|---|---|---|---|
 | a pane beside the chat, and the row above the prompt in place of a custom status line: folder, branch, model, context fill, 5h / 7d quotas | [side-panel](side-panel/README.md) | the usage rows (Model, Context, 5h, 7d), the labels, Path, Branch, and the sections of the others; above the prompt: the usage row first | - | `/panel` |
-| to know what each session works on, even without a task file, and fix it by hand | [session-labels](session-labels/README.md) | labels of the session (Activity, Project...) | - | CLI `session-labels` |
+| to know what each session works on, even without a task file, and fix it by hand; the session named from the layout (`<area>/<project>/<task> : <phase> - <subject>`) | [session-labels](session-labels/README.md) | labels of the session (Activity, Project...) | - | CLI `session-labels` |
 | to follow the phases of a task, what I wait for, the next action | [task-status](task-status/README.md) | phases with progress, pills, next action; task title only when the session has no name | session-labels | CLI `task-status`, skill, `/task` |
 | the cost of my sessions and tasks (€ API, % of the weekly quota, € of subscription), reports | [collect-usage](collect-usage/README.md) | cost of the session / task, per phase, main conversation / agents | session-labels, task-status | CLI `collect-usage` |
 | not to lose the bases above (uninstall, new machine) | [plugin-backup](plugin-backup/README.md) | - | - | CLI `plugin-backup` |

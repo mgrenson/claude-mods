@@ -55,6 +55,8 @@ CLI (session: --session <id or unique prefix>, else $CLAUDE_CODE_SESSION_ID; wit
                                                           registers (empty path: removes) a resolver; lists the order
   session-labels relabel <key> <old> <new>               replaces a value in every label (task renamed, file moved)
   session-labels observe --hook                          hook SessionStart / UserPromptSubmit (JSON on stdin); never fails (exit 0)
+  session-labels title --hook                            hook SessionStart / UserPromptSubmit, synchronous: prints the
+                                                          session name to set (session_title.py); never fails (exit 0)
   session-labels link [--dir D] [--force]               writes the shim D/session-labels (D: $SESSION_LABELS_LINK_DIR, else ~/.local/bin);
                                                           run it once from Claude's Bash tool (the plugin bin/ is on its PATH there)
   session-labels export DIR                               labels.tsv, titles.tsv, sessions.tsv into DIR
@@ -1027,6 +1029,18 @@ def main(args, out=sys.stdout, stdin=sys.stdin):
                     conn.close()
         except Exception as exc:  # noqa: BLE001
             print(f"session-labels observe: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 0
+    if command == "title":  # never fails, prints nothing but the hook answer
+        try:
+            if "--hook" in rest:
+                import session_title
+                conn = connect()
+                try:
+                    session_title.hook(conn, stdin, out)
+                finally:
+                    conn.close()
+        except Exception as exc:  # noqa: BLE001
+            print(f"session-labels title: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 0
     conn = connect()
     try:
