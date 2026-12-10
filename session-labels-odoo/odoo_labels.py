@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """session-labels-odoo: what is Odoo specific in a session (task worktree, client vars, task link, start context).
 
-Usage: odoo_labels.py resolve  {session, cwd, title, transcript} -> {labels: {area, project, task, file?}} or {}
+Usage: odoo_labels.py resolve  {session, cwd, title, transcript} -> {labels: {project, task, file?}} or {}
                                (resolver of session-labels: only a cwd inside a task worktree, see Resolve)
        odoo_labels.py state    --labels '<json>'  -> {client, taskId?, version?, flow?, repo?, worktree?, branch?, links}
                                or {} (not an Odoo session, or no --labels); reads only the labels project and task
@@ -343,7 +343,7 @@ def find_task(cwd, name, settings=None):
 # --- resolver, state -------------------------------------------------------------------------------------------
 
 def resolve(payload, settings=None):
-    """Return the labels of a session in a task worktree {labels: {area, project, task, file?}}, or {}.
+    """Return the labels of a session in a task worktree {labels: {project, task, file?}}, or {}.
     A session name naming a project of the layout decides (resolver session-name): {} unless it names the client
     of the worktree without an item."""
     settings = conf() if settings is None else settings
@@ -361,7 +361,7 @@ def resolve(payload, settings=None):
     project = project_key(client, settings)
     if named and (name["item"] or f"{named.area}/{named.name}" != project):
         return {}
-    labels = {"area": project.split("/")[0], "project": project, "task": f"{project}/{task_id}"}
+    labels = {"project": project, "task": f"{project}/{task_id}"}
     path = task_file(client, task_id, settings)
     if path:
         labels["file"] = path

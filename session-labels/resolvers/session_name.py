@@ -4,14 +4,14 @@
 Usage: session_name.py resolve   {session, cwd, title, transcript} on stdin -> {labels: {...}} (also imported)
 
 Conf: the layout (layout.py, layout.conf of the config dir); without it the resolver gives nothing.
-Labels given: area, project, task, file, subject, phase (it reads no label). Needs grep on the PATH (reads the
-transcript). No call to task-status.
+Labels given: project, task, file, subject, phase (it reads no label). Needs grep on the PATH (reads the transcript).
+No call to task-status.
 - name `<area>/<project>/<task> : [<phase> - ]<subject>` or `<area>/<project> : <subject>` (layout.parse_name; former
-  `[<task>] <project> : ...` too) of a known project -> area, project (`<area>/<project>`), subject, phase; with a
+  `[<task>] <project> : ...` too) of a known project -> project (`<area>/<project>`), subject, phase; with a
   task: task (`<project key>/<item>`) and file = its item file (open, else archived); without a task: file = the item
   file of the project closest to the subject (name, 1st `# ` title) among the ones the session read (path in the
   transcript: absolute, with ~ or relative to the cwd), and its task
-- else, cwd in a project folder or an attached folder -> area, project; file = the only item file of the project
+- else, cwd in a project folder or an attached folder -> project; file = the only item file of the project
   read in the session, and its task
 """
 import json
@@ -93,7 +93,7 @@ def resolve(payload, conf=None):
     project = lay.project(layout.name_ref(name)) if name else None
     if project:
         key = f"{project.area}/{project.name}"
-        labels = {"area": project.area, "project": key, "subject": name["subject"]}
+        labels = {"project": key, "subject": name["subject"]}
         if name["phase"]:
             labels["phase"] = name["phase"]
         if name["item"]:
@@ -108,7 +108,7 @@ def resolve(payload, conf=None):
         if not project:
             return {}
         key = f"{project.area}/{project.name}"
-        labels = {"area": project.area, "project": key}
+        labels = {"project": key}
         read = sorted(read_files(lay.item_files(key), transcript, cwd))
         path = read[0] if len(read) == 1 else None
     if path:

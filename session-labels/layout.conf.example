@@ -2,7 +2,7 @@
 # and the tools importing layout.py). Copy to <data>/config/layout.conf (`session-labels config-dir` prints the dir).
 # One directive per line, words split on spaces, `#` starts a comment line, `~` allowed. Without this file: no layout.
 #
-# Labels: area = first level, project = <area>/<project>, task = <area>/<project>/<task>, file = the task file.
+# Labels: project = <area>/<project> (area = first level, no label), task = <area>/<project>/<task>, file = the task file.
 # Task files: <project folder>/<items>/[<category>/]<task>[-<slug>].md, closed ones under <items>/<archive>/.
 # Session names start with the key: `<area>/<project>/<task> : <phase> - <subject>`, without a task
 # `<area>/<project> : <subject>` (e.g. `work/acme/1234 : analysis - login`, `work/acme : review pull/7 - login`).

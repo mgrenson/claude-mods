@@ -62,7 +62,7 @@ Time ranges of `labels`:
   the view `labels_v1`
 - `origin`: `manual` (`MANUAL`, CLI default), resolver name (e.g. `task-status`, `odoo_labels`), `migrated`; `set_labels` with another
   origin skips a key that has a manual label valid at `ts` or starting after it; equal values are not rewritten
-- usual keys: `area`, `project`, `task`, `file`, `phase`, `pass`, `subject`, `activity` (README "Vocabulary")
+- usual keys: `project`, `task`, `file`, `phase`, `pass`, `subject`, `activity` (README "Vocabulary")
 
 Env overrides used by the tests: `SESSION_LABELS_DIR` (base), `SESSION_LABELS_CONFIG` (`resolvers.conf`,
 `layout.conf`; default `<data>/config/`, the old `$XDG_CONFIG_HOME/session-labels` (else `~/.config/session-labels`) moved there on

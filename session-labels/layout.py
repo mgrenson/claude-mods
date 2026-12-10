@@ -3,7 +3,7 @@
 
 Importable by other tools (`sys.path.insert(0, <plugin root>)`, `import layout`); standard library only.
 
-Vocabulary (labels): area = `area`, project = `project` (`<area>/<project>`), task = `task`
+Vocabulary (labels): project = `project` (`<area>/<project>`; the area has no label), task = `task`
 (`<area>/<project>/<task>`; `item` in the code = the last segment), the file of a task = `file`.
 
 Conf: layout.conf of the session-labels config dir (config_dir(); example layout.conf.example), one directive per

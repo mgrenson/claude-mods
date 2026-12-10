@@ -185,7 +185,7 @@ To make Claude follow the method, add to your `CLAUDE.md` (adapt the path):
 | side-panel | any; `project`, `task`, `file`, `activity` shown by default, `subject`, `phase`, `pass` hidden | options `showLabel<Key>`; `task` / `file` never shown while a `head` section exists |
 | collect-usage | `project`, `task`, `file`, `phase`, `pass` | reports by project level (`collect-usage [PROJECT]`), `--by item,project,task,file,phase,model,agent,day,week,month`, `--project` |
 | task-status | `task`, `file` | task of a session (also answers `task`, `file`, `project`, `phase`, `pass` as a resolver) |
-| session-labels-odoo | `project`, `task` | `{client, taskId, ...}` state (plus `flow` read from `{task-status, pane}`); answers `area`, `project`, `task`, `file` for a cwd in a task worktree |
+| session-labels-odoo | `project`, `task` | `{client, taskId, ...}` state (plus `flow` read from `{task-status, pane}`); answers `project`, `task`, `file` for a cwd in a task worktree |
 | session-labels | `file`, origin `manual` | resolvers run again while `file` is missing; a manual label is never replaced by a resolver |
 
 ## Data and settings

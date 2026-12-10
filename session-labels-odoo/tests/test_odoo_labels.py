@@ -131,7 +131,7 @@ class TestOdoo(unittest.TestCase):
     def test_resolve_worktree(self):
         wt = self.worktree()
         os.makedirs(f"{wt}/sub")
-        want = {"area": "odoo", "project": "odoo/acme", "task": "odoo/acme/1234567", "file": self.task}
+        want = {"project": "odoo/acme", "task": "odoo/acme/1234567", "file": self.task}
         self.assertEqual(self.resolve(f"{wt}/sub"), want)
         self.assertEqual(self.resolve(wt, "odoo/acme : notes"), want)  # name of the same client without item
         self.assertEqual(self.resolve(wt, "tools/x : y"), want)  # name outside the layout

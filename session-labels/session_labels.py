@@ -20,7 +20,7 @@ View labels_v1 (contract for the other plugins, read-only, see README "Contract 
   still valid), value '' = ended. Created at connect when missing (no write when it exists); never changed: a new
   shape is a new view labels_v2.
 View sessions_v1 (contract, same rules): (session, cwd, title, first_seen, last_seen), title = last title seen.
-Usual keys: area (first level), project (groups the costs: <area>/<project>), task (key of the task-status register),
+Usual keys: project (groups the costs: <area>/<project>), task (key of the task-status register),
 file (task file), phase, pass, subject, activity.
 
 After /clear (new session id, same title): a session without manual label gets the current manual labels of the most
