@@ -4,7 +4,7 @@
 #
 # Labels: area = space, project = <space>/<project>, task = <space>/<project>/<item>, file = the item file.
 # Item files: <project folder>/<items>/[<category>/]<item>[-<slug>].md, closed ones under <items>/<archive>/.
-# Session names: `[<item>] <project> : <phase> - <subject>`, without an item `<project> : <subject>`.
+# Session names: `<project>/<item> : <phase> - <subject>`, without an item `<project> : <subject>`.
 
 # folder of the work items in a project folder (default tasks), and of the closed ones in it (default archive)
 items tasks

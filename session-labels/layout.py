@@ -23,11 +23,14 @@ Item files: <project folder>/<items>/[<category>/]<item>[-<slug>].md (one option
 key); closed: the same under <items>/<archive>/. README.md and CLAUDE.md are never items.
 
 Session names (parse_name / format_name):
-  [<item>] <project> : <phase> - <subject>    with an item; the first ` - ` ends the phase (the subject may hold
-                                              others, the phase cannot); no ` - `: subject only, no phase
+  <project>/<item> : <phase> - <subject>      with an item (no space around `/`); the first ` - ` ends the phase
+                                              (the subject may hold others, the phase cannot); no ` - `: subject
+                                              only, no phase
   <project> : <subject>                       without an item: all the rest is the subject (no phase)
-<project> = the project name, or `<space>/<project>`; it holds no space and no `:`. The phase is free text (the
-task-status phase key, lowercase), e.g. `analysis`, `review pull/123`.
+<project> = the project name (the space is deduced), <item> = the item; neither holds a space, `/`, `:`, `[` or `]`.
+The phase is free text (the task-status phase key, lowercase), e.g. `analysis`, `review pull/123`. Former names
+`[<item>] <project> : ...` (<project> = name or `<space>/<name>`) are still read, with the same rules; format_name
+writes the current form only.
 """
 import os
 import re
@@ -39,7 +42,8 @@ import plugin_data  # noqa: E402
 
 CONF = "layout.conf"
 SKIP = {"CLAUDE.md", "README.md"}
-NAME_RE = re.compile(r"^\s*(?:\[(?P<item>[^\]\s]+)\]\s*)?(?P<project>[^\s:\[\]]+)\s*:\s*(?P<rest>.*?)\s*$")
+NAME_RE = re.compile(r"^\s*(?P<project>[^\s/:\[\]]+)(?:/(?P<item>[^\s/:\[\]]+))?\s*:\s*(?P<rest>.*?)\s*$")
+OLD_NAME_RE = re.compile(r"^\s*\[(?P<item>[^\]\s]+)\]\s*(?P<project>[^\s:\[\]]+)\s*:\s*(?P<rest>.*?)\s*$")
 _warned = []
 
 Project = namedtuple("Project", "area name folder")  # key: f"{area}/{name}"
@@ -64,8 +68,9 @@ def config_dir():
 
 
 def parse_name(title):
-    """Return {item, project, phase, subject} of a session name (missing parts ''), or None."""
-    m = NAME_RE.match(title or "")
+    """Return {item, project, phase, subject} of a session name (current or former form, missing parts ''), or
+    None."""
+    m = NAME_RE.match(title or "") or OLD_NAME_RE.match(title or "")
     if not m or not m.group("rest"):
         return None
     item, rest, phase = m.group("item") or "", m.group("rest"), ""
@@ -77,12 +82,12 @@ def parse_name(title):
 
 
 def format_name(project, subject, item="", phase=""):
-    """Return the session name: `[<item>] <project> : <phase> - <subject>` (phase left out when empty), or
+    """Return the session name: `<project>/<item> : <phase> - <subject>` (phase left out when empty), or
     `<project> : <subject>` without an item. project: name or key (`<space>/<project>`: the name is kept)."""
     project = project.rsplit("/", 1)[-1]
     if not item:
         return f"{project} : {subject}"
-    return f"[{item}] {project} : " + (f"{phase.lower()} - {subject}" if phase else subject)
+    return f"{project}/{item} : " + (f"{phase.lower()} - {subject}" if phase else subject)
 
 
 def _folder(text):

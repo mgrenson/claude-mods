@@ -26,7 +26,7 @@ clients/acme/tasks/resources/4321-*.sql    scripts, queries, logs of the task
 clients/acme/tasks/archive/                finished tasks
 ```
 
-1. `claude -n "[4321] acme : sepa export - dev"`: the session is tied to task 4321
+1. `claude -n "acme/4321 : implementation - sepa export"`: the session is tied to task 4321
 2. Claude writes the file: the task is created with its phases (analysis, dev, review...) - path on a `track` pattern of task-status, else `task-status new` ([task files](task-status/README.md#task-files-optional))
 3. at each milestone Claude updates the file and the phase; the pane follows
 4. end of a phase: `/clear`, the next session gets the state and the path of the file, and resumes from there

@@ -6,7 +6,7 @@ Usage: session_name.py resolve   {session, cwd, title, transcript} on stdin -> {
 Conf: the layout (layout.py, layout.conf of the config dir); without it the resolver gives nothing.
 Labels given: area, project, task, file, subject, phase (it reads no label). Needs grep on the PATH (reads the
 transcript). No call to task-status.
-- name `[<item>] <project> : [<phase> - ]<subject>` or `<project> : <subject>` (layout.parse_name) of a known project
+- name `<project>/<item> : [<phase> - ]<subject>` or `<project> : <subject>` (layout.parse_name) of a known project
   -> area, project (`<space>/<project>`), subject, phase; with an item: task (`<project key>/<item>`) and file = its
   item file (open, else archived); without an item: file = the item file of the project closest to the subject
   (name, 1st `# ` title) among the ones the session read (path in the transcript: absolute, with ~ or relative to the

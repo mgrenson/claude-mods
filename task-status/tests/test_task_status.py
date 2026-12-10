@@ -928,7 +928,7 @@ class TestSession(Base):
         with open(f"{self.tmp.name}/sc/layout.conf", "w") as f:
             f.write(f"project outils/tools {self.files}/tools\nitem outils/tools [a-z]+\n")
         self.new("outils/tools/abc", path=path)
-        title = "[abc] tools : analysis - abc plan"
+        title = "tools/abc : analysis - abc plan"
         transcript = self.write("t/s1.jsonl", json.dumps({"type": "custom-title", "customTitle": title},
                                                        separators=(",", ":"))
                                 + "\n")

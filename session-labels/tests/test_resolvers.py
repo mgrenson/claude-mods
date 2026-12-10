@@ -372,15 +372,15 @@ class TestSessionName(Base):
         return session_name.resolve({"title": title, "cwd": cwd, "transcript": transcript}).get("labels")
 
     def test_name_with_item(self):
-        self.assertEqual(self.resolve("[1234] acme : analysis - monthly report - draft"),
+        self.assertEqual(self.resolve("acme/1234 : analysis - monthly report - draft"),
                          {"area": "work", "project": "work/acme", "task": "work/acme/1234", "phase": "analysis",
                           "subject": "monthly report - draft", "file": self.report})
-        self.assertEqual(self.resolve("[99] acme : review pull/7 - old"),
+        self.assertEqual(self.resolve("[99] acme : review pull/7 - old"),  # former form
                          {"area": "work", "project": "work/acme", "task": "work/acme/99", "phase": "review pull/7",
                           "subject": "old", "file": self.closed})  # archived item
-        self.assertEqual(self.resolve("[reseau-cpl] site : network")["file"], self.cpl)  # category folder
+        self.assertEqual(self.resolve("site/reseau-cpl : network")["file"], self.cpl)  # category folder
         # item without a file yet: the task all the same
-        self.assertEqual(self.resolve("[5] acme : implementation - new"),
+        self.assertEqual(self.resolve("acme/5 : implementation - new"),
                          {"area": "work", "project": "work/acme", "task": "work/acme/5", "phase": "implementation",
                           "subject": "new"})
 
@@ -408,7 +408,7 @@ class TestSessionName(Base):
         self.assertEqual(self.resolve("unknown : x"), None)
         self.assertEqual(self.resolve("unknown : x", cwd=f"{self.work}/acme"), {"area": "work", "project": "work/acme"})
         os.remove(f"{self.dir}/conf/layout.conf")
-        self.assertEqual(self.resolve("[1234] acme : x", cwd=f"{self.work}/acme"), None)
+        self.assertEqual(self.resolve("acme/1234 : x", cwd=f"{self.work}/acme"), None)
 
 
 if __name__ == "__main__":

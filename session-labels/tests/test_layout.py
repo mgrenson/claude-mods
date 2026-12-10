@@ -26,25 +26,41 @@ def write(path, text=""):
 class TestNames(unittest.TestCase):
     def test_parse(self):
         parse = layout.parse_name
+        self.assertEqual(parse("bozar/6733846 : implementation - rapport suivi des so"),
+                         {"item": "6733846", "project": "bozar", "phase": "implementation",
+                          "subject": "rapport suivi des so"})
+        self.assertEqual(parse("acme/6526257 : Analysis - rapport - suivi"),  # subject holding ` - `
+                         {"item": "6526257", "project": "acme", "phase": "analysis", "subject": "rapport - suivi"})
+        self.assertEqual(parse("home-assistant/dashboard : review pull/12 - vue énergie"),
+                         {"item": "dashboard", "project": "home-assistant", "phase": "review pull/12",
+                          "subject": "vue énergie"})
+        # with an item but no ` - `: subject only
+        self.assertEqual(parse("site/dash : energy"), {"item": "dash", "project": "site", "phase": "", "subject": "energy"})
+        # without an item: never a phase (review without a task included)
+        self.assertEqual(parse("site : analysis - energy"),
+                         {"item": "", "project": "site", "phase": "", "subject": "analysis - energy"})
+        self.assertEqual(parse("bozar : review pull/312 - sujet"),
+                         {"item": "", "project": "bozar", "phase": "", "subject": "review pull/312 - sujet"})
+        for bad in ("", "no colon", "two words : x", "site :", "site / x : y", "a/b/c : x", "site/ : x",
+                    "[a b] site : x", "site/x y : z"):
+            self.assertIsNone(parse(bad), bad)
+
+    def test_parse_former(self):
+        parse = layout.parse_name
         self.assertEqual(parse("[6526257] acme : Analysis - rapport - suivi"),
                          {"item": "6526257", "project": "acme", "phase": "analysis", "subject": "rapport - suivi"})
         self.assertEqual(parse("[dash] site : review pull/12 - energy"),
                          {"item": "dash", "project": "site", "phase": "review pull/12", "subject": "energy"})
-        # with an item but no ` - `: subject only
         self.assertEqual(parse("[dash] site : energy"), {"item": "dash", "project": "site", "phase": "", "subject": "energy"})
-        # without an item: never a phase
-        self.assertEqual(parse("site : analysis - energy"),
-                         {"item": "", "project": "site", "phase": "", "subject": "analysis - energy"})
-        self.assertEqual(parse("work/site : x")["project"], "work/site")
-        for bad in ("", "no colon", "two words : x", "site :", "[a b] site : x"):
-            self.assertIsNone(parse(bad), bad)
+        self.assertEqual(parse("[12] work/site : x")["project"], "work/site")
 
     def test_format_round_trip(self):
         fmt = layout.format_name
-        self.assertEqual(fmt("work/acme", "report", "12", "Analysis"), "[12] acme : analysis - report")
-        self.assertEqual(fmt("acme", "report", "12"), "[12] acme : report")
+        self.assertEqual(fmt("work/acme", "report", "12", "Analysis"), "acme/12 : analysis - report")
+        self.assertEqual(fmt("acme", "report", "12"), "acme/12 : report")
         self.assertEqual(fmt("acme", "a - b"), "acme : a - b")
-        for args in (("acme", "a - b", "12", "review pull/3"), ("acme", "a - b")):
+        self.assertEqual(fmt("work/acme", "review pull/3 - x"), "acme : review pull/3 - x")
+        for args in (("acme", "a - b", "12", "review pull/3"), ("acme", "a - b", "x-y", "analysis"), ("acme", "a - b")):
             parsed = layout.parse_name(fmt(*args))
             self.assertEqual((parsed["project"], parsed["subject"], parsed["item"], parsed["phase"]),
                              args + ("",) * (4 - len(args)))
