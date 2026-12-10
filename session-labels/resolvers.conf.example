@@ -8,5 +8,5 @@ task-status
 # your own script, run as `python3 ~/bin/my_resolver.py resolve` (`.py`), else the command itself with `resolve`;
 # the origin of its labels is its file name without extension (my_resolver); protocol: README "Resolver protocol"
 # ~/bin/my_resolver.py
-# the built-in resolver (names.conf); it runs only when listed once this file exists
+# the built-in resolver (layout.conf); it runs only when listed once this file exists
 session-name

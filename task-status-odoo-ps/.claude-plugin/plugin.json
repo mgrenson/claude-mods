@@ -1,6 +1,6 @@
 {
   "name": "task-status-odoo-ps",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Profile odoo-ps of task-status: phases of an Odoo PS client task (analysis, development, review, PR, release), GitHub mapping, end action",
   "dependencies": [
     "task-status"

@@ -41,7 +41,7 @@ or task created for the patterns marked `track` in `keys.conf` -> no `new` / `fi
 - `due`: date `YYYY-MM-DD` of a dated wait; `next`: one sentence (~100 characters), the next action, in the language of
   the file, details in the file; `title=`: goal of the task
 - `repo`: `<org>/<repo>` of the GitHub repo of the task, when the session runs in a folder without it (e.g. a
-  `claude-mods` task from `~/dev/shared`); `repo=` clears it
+  `claude-mods` task from its notes folder); `repo=` clears it
 - fields of the profile (`flow`, `pr`...): `<field>=<value>`; an unknown name is refused (list in the error)
 
 ## Rules

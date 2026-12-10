@@ -1,0 +1,28 @@
+# session-labels layout.conf: spaces, projects and work items on disk (read by the resolver session-name, `key-of`
+# and the tools importing layout.py). Copy to <data>/config/layout.conf (`session-labels config-dir` prints the dir).
+# One directive per line, words split on spaces, `#` starts a comment line, `~` allowed. Without this file: no layout.
+#
+# Labels: area = space, project = <space>/<project>, task = <space>/<project>/<item>, file = the item file.
+# Item files: <project folder>/<items>/[<category>/]<item>[-<slug>].md, closed ones under <items>/<archive>/.
+# Session names: `[<item>] <project> : <phase> - <subject>`, without an item `<project> : <subject>`.
+
+# folder of the work items in a project folder (default tasks), and of the closed ones in it (default archive)
+items tasks
+archive archive
+
+# every folder of ~/work/customers is a project of the space work (project names are unique across spaces)
+project work ~/work/customers/*
+# one folder = one project: ~/work/common is the project work/common
+project work/common ~/work/common
+project home ~/home-notes/*
+
+# extra folder of a project: a cwd there gets the project (no items in it)
+attach home/website ~/src/website
+# a folder under a `<dir>/*` line that is not a project
+exclude ~/home-notes/src
+
+# item of a file name: the regex matched at its start, then `-<slug>` or nothing (default .+ = the whole name);
+# a project line wins over a space line; here `tasks/1234-fix-login.md` of work/acme -> task work/acme/1234,
+# `tasks/onboarding.md` of work/common -> task work/common/onboarding
+item work [0-9]+
+item work/common .+

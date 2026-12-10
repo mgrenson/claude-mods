@@ -21,9 +21,12 @@ Settings ($TASK_STATUS_CONFIG, else <plugin data dir>/config;
 the former ~/.config/task-status is moved there on first use; `task-status config-dir` prints it):
   profiles/<name>.yaml  phases of a profile; else the folders given by other plugins (`profiles --source`, API
                         $.taskStatus.profiles of the module), else the ones of the plugin
-  keys.conf             `file <pattern> <key template> [closed] [track]`: key of a task file (pattern: ~ allowed, {id} = digits, {name} = part
-                        of one path segment, {path} = one or more segments; first matching line wins);
-                        `profile <key glob> <profile>`: profile of a new task
+  keys.conf             `profile <key glob> <profile>`: profile of a new task; `file <pattern> <key template> [closed]
+                        [track]`: key of a task file outside the session-labels layout, or of any file when
+                        session-labels is missing / fails (pattern: ~ allowed, {id} = digits, {name} = part of one path
+                        segment, {path} = one or more segments; first matching line wins)
+Key of a task file: `session-labels key-of` (layout.conf of session-labels): a work item file -> key = its task,
+closed when archived, tracked when open; another path of the layout -> no task.
 Task of a session: its binding (table bindings), else its label `task` (session-labels) if registered, else the task
 of its label `file`; none else (an unknown key never creates a task).
 
@@ -416,8 +419,59 @@ def pattern_regex(pattern):
     return re.compile(out + re.escape(pattern[pos:]) + "$")
 
 
-def file_rule(path, conf=None):
-    """Return (key, closed, track) of a task file from keys.conf, or (None, False, False)."""
+_KEY_OF = {}  # {real path: answer of `session-labels key-of` (dict), None outside the layout} of this process
+
+
+def layout_key(path, conn=None):
+    """Return the answer of `session-labels key-of <path> --json` ({area, project, task, item, file, archived}),
+    {} outside the layout (exit 1), None when session-labels is missing or fails (one warning on stderr per process).
+    Kept per path for the process."""
+    real = os.path.realpath(os.path.expanduser(path))
+    if real in _KEY_OF:
+        return _KEY_OF[real]
+    own = conn is None and os.environ.get("SESSION_LABELS_CLI") is None
+    db = connect() if own else conn
+    try:
+        cli = peer_cli(db, "session-labels", "session-labels", "SESSION_LABELS_CLI")
+    finally:
+        if own:
+            db.close()
+    timeout = CLI_TIMEOUT if _DEADLINE is None else min(CLI_TIMEOUT, _DEADLINE - time.monotonic())
+    error = "not found (plugin session-labels)" if not cli else "hook time budget spent" if timeout < 0.5 else ""
+    if not error:
+        try:
+            out = subprocess.run([cli, "key-of", real, "--json"], capture_output=True, text=True, timeout=timeout)
+            if out.returncode == 1 and not out.stdout.strip():
+                answer = {}
+            elif out.returncode:
+                error = out.stderr.strip() or f"exit {out.returncode}"
+            else:
+                answer = json.loads(out.stdout)
+                if not isinstance(answer, dict):
+                    raise ValueError("not an object")
+        except subprocess.TimeoutExpired:
+            error = "timeout"
+        except (OSError, ValueError) as exc:
+            error = str(exc)
+    if error:
+        if "key-of" not in _WARNED:
+            _WARNED.add("key-of")
+            print(f"task-status: warning: session-labels key-of: {error}; keys of the task files from the file lines "
+                  "of keys.conf", file=sys.stderr)
+        return None
+    _KEY_OF[real] = answer
+    return answer
+
+
+def file_rule(path, conf=None, conn=None):
+    """Return (key, closed, track) of a task file, or (None, False, False): the work item of the session-labels
+    layout (`key-of`: key = task, closed = archived, track = open item); a path outside the layout (or session-labels
+    missing / failing) -> the first `file` line of keys.conf it matches."""
+    info = layout_key(path, conn)
+    if info:
+        if not info.get("task"):
+            return None, False, False
+        return info["task"], bool(info.get("archived")), not info.get("archived")
     files, _profiles = conf or keys_conf()
     real = os.path.realpath(os.path.expanduser(path))
     for regex, template, closed, _pattern, track in files:
@@ -427,9 +481,9 @@ def file_rule(path, conf=None):
     return None, False, False
 
 
-def file_key(path, conf=None):
-    """Return (key, closed) of a task file from keys.conf, or (None, False)."""
-    return file_rule(path, conf)[:2]
+def file_key(path, conf=None, conn=None):
+    """Return (key, closed) of a task file (file_rule), or (None, False)."""
+    return file_rule(path, conf, conn)[:2]
 
 
 def key_profile(key, conf=None):
@@ -1025,8 +1079,11 @@ def badges(profile, phases, fields):
 
 
 def key_vars(key, conf=None):
-    """Return the placeholders of a task key from the first key template of keys.conf it matches ({client, id...})."""
+    """Return the placeholders of a task key: {area, project, item} of a layout key `<space>/<project>/<item>`, plus
+    those of the first key template of keys.conf it matches ({client, id...})."""
     files, _profiles = conf or keys_conf()
+    parts = (key or "").split("/", 2)
+    base = dict(zip(("area", "project", "item"), parts)) if len(parts) == 3 else {}
     for _regex, template, _closed, _pattern, _track in files:
         out, pos = "", 0
         for m in re.finditer(r"\{(\w+)\}", template):
@@ -1038,8 +1095,8 @@ def key_vars(key, conf=None):
         except re.error:  # a name used twice in a template
             continue
         if found:
-            return found.groupdict()
-    return {}
+            return {**base, **found.groupdict()}
+    return base
 
 
 def done_next(profile, key=""):
@@ -1255,14 +1312,15 @@ def hook(conn, stdin):
 
 
 def written(conn, payload):
-    """PostToolUse (Write): the file written is a task file of keys.conf (not an archive) -> its task gets it when
+    """PostToolUse (Write): the file written is a task file (file_rule, not closed) -> its task gets it when
     it has none (task created before its file, e.g. by cl) or when its file is gone (renamed); no task yet and a
-    `track` pattern -> the task is created. Returns one line of context, or ''."""
+    tracked file (open work item of the layout, `track` line of keys.conf) -> the task is created. Returns one line
+    of context, or ''."""
     path = (payload.get("tool_input") or {}).get("file_path", "")
     if not path or not os.path.isfile(path):
         return ""
     path = os.path.realpath(path)
-    key, closed, track = file_rule(path)
+    key, closed, track = file_rule(path, conn=conn)
     if not key or closed or task_of_file(conn, path):
         return ""
     session, out = payload.get("session_id", ""), io.StringIO()
@@ -1349,18 +1407,19 @@ def parse_args(args, spec):
 
 
 def new_key(conn, session, path):
-    """Return the key of a new task: from its file (keys.conf), else from the labels of the session (task, file,
+    """Return the key of a new task: from its file (file_key), else from the labels of the session (task, file,
     project + subject), else session/<id>."""
     if path:
-        key, _closed = file_key(path)
+        key, _closed = file_key(path, conn=conn)
         if key:
             return key
-        raise ValueError(f"no key for {path} in keys.conf: task-status new <key> --file ...")
+        raise ValueError(f"no key for {path} (not a work item of the session-labels layout nor a file line of "
+                         "keys.conf): task-status new <key> --file ...")
     labels = session_labels(conn, session)
     if labels.get("task"):
         return labels["task"]
     if labels.get("file"):
-        key, _closed = file_key(labels["file"])
+        key, _closed = file_key(labels["file"], conn=conn)
         if key:
             return key
     if labels.get("project") and labels.get("subject"):

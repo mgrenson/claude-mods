@@ -34,17 +34,19 @@ Read by collect-usage through the CLI only: `show --json --session <id>` (state 
 A task lives in the base; a Markdown file is only attached to it. Without a file everything works (`task-status new
 <key>`, phases, pane, cost). What an attached file brings:
 
-- **its key**, from its path by `keys.conf` (`~/work/clients/acme/tasks/4321-fix.md` -> `work/acme/4321`): fixed at
-  creation, a moved file or a new title keeps it
+- **its key**, from its path: the work item of the session-labels layout (`session-labels key-of`, its
+  `layout.conf`: `~/work/customers/acme/tasks/4321-fix.md` -> `work/acme/4321`); a path outside the layout, or
+  session-labels missing / failing (one warning on stderr): the `file` lines of `keys.conf`. Fixed at creation, a
+  moved file or a new title keeps it
 - **its title**: the `# ` line, without the id in front (`4321 - Fix` -> `Fix`); it wins over the registered title
 - **the label `file`** of the sessions on the task (`collect-usage --by file`), and its path in the summary given at
   session start (resume after `/clear`)
-- **automatic creation**: a file written by Claude on a `track` pattern of `keys.conf` creates its task (profile from
-  `keys.conf`) and binds the session; a file written for an existing task without a file (or whose file is gone:
+- **automatic creation**: an open work item file written by Claude (or a file on a `track` line of `keys.conf`)
+  creates its task (profile from `keys.conf`) and binds the session; a file written for an existing task without a file (or whose file is gone:
   renamed) is attached to it
 
 The file never holds the state (phases, waiting, next): editing it changes only the title shown, deleting it does not
-delete the task. Without `keys.conf` no file is recognized: attach one by hand (`task-status new <key> --file <path>`,
+delete the task. Outside the layout and without a `file` line no file is recognized: attach one by hand (`task-status new <key> --file <path>`,
 `/task use <file>`). Without a file, the key comes from the labels of the session (`task`, else `project` + `subject`),
 else `session/<id>`; a key missing from the register never creates a task by itself.
 
@@ -133,7 +135,8 @@ In the config dir (`$TASK_STATUS_CONFIG`, else `<data>/config/`; the old `~/.con
 - `profiles/<name>.yaml`: phases of a profile; else the folders other plugins give (`$.taskStatus.profiles`, e.g.
   `odoo-ps` of [task-status-odoo-ps](../task-status-odoo-ps/README.md); `task-status profiles` lists them), else
   `profiles/` of the plugin (`default`)
-- `keys.conf`: key of a task file and profile of a new task: copy `keys.conf.example` (in the plugin folder) there and adapt it:
+- `keys.conf`: profile of a new task (`profile` lines), key of a task file outside the session-labels layout (`file`
+  lines, also the fallback when session-labels is missing): copy `keys.conf.example` (in the plugin folder) there and adapt it:
   `cp <plugin folder>/keys.conf.example "$(task-status config-dir)/keys.conf"`
 
 ## Tests

@@ -20,7 +20,7 @@ View labels_v1 (contract for the other plugins, read-only, see README "Contract 
   still valid), value '' = ended. Created at connect when missing (no write when it exists); never changed: a new
   shape is a new view labels_v2.
 View sessions_v1 (contract, same rules): (session, cwd, title, first_seen, last_seen), title = last title seen.
-Usual keys: project (groups the costs: e.g. odoo/acme, notes/travel), task (key of the task-status register),
+Usual keys: area (space), project (groups the costs: <space>/<project>), task (key of the task-status register),
 file (task file), phase, pass, subject, activity.
 
 After /clear (new session id, same title): a session without manual label gets the current manual labels of the most
@@ -61,6 +61,9 @@ CLI (session: --session <id or unique prefix>, else $CLAUDE_CODE_SESSION_ID; wit
   session-labels import DIR [--apply]                   adds what the files hold beyond the base (preview without --apply)
   session-labels db                                      path of the base, created if needed (ATTACH from collect-usage)
   session-labels config-dir                              path of the config dir (exit 1 with a warning when it cannot be used)
+  session-labels key-of <file|folder> [--json]          key of a path in the layout (layout.py): task key of an item
+                                                          file, else project key; --json: {area, project, task, item,
+                                                          file, archived}; outside the layout: exit 1, nothing printed
 """
 import concurrent.futures
 import datetime
@@ -76,6 +79,7 @@ import tempfile
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "resolvers"))
+import layout  # noqa: E402
 import plugin_data  # noqa: E402
 import session_name  # noqa: E402
 
@@ -1011,6 +1015,8 @@ def main(args, out=sys.stdout, stdin=sys.stdin):
         return 0
     if command == "link":
         return link(rest, out)
+    if command == "key-of":  # no base needed
+        return key_of(rest, out)
     if command == "observe":  # never fails: exit code 2 would block the prompt
         try:
             if "--hook" in rest:
@@ -1034,6 +1040,18 @@ def main(args, out=sys.stdout, stdin=sys.stdin):
         return run(conn, command, rest, out)
     finally:
         conn.close()
+
+
+def key_of(rest, out):
+    """key-of <file|folder> [--json]: exit 1 and nothing on stdout outside the layout."""
+    positional, options = parse_args(rest, {"--json": False})
+    if len(positional) != 1:
+        raise ValueError("usage: key-of <file|folder> [--json]")
+    info = layout.load().key_of(positional[0])
+    if not info:
+        return 1
+    print(json.dumps(info) if "--json" in options else info["task"] or info["project"], file=out)
+    return 0
 
 
 def run_backfill(conn, rest, out):
@@ -1145,7 +1163,7 @@ def run(conn, command, rest, out):
             print("\n".join(lines), file=out)
     else:
         raise ValueError(f"unknown command {command} (get, set, unset, list, now, resolve, resolvers, relabel, export, import, "
-                         "observe, db, config-dir)")
+                         "observe, db, config-dir, key-of)")
     return 0
 
 

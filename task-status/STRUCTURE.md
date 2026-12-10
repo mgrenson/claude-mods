@@ -8,7 +8,7 @@ Internals, for changing the code (usage: `README.md`). Python 3 standard library
 |---|---|
 | `task_status.py` | base, profiles and `keys.conf`, bindings, session task, resolver of session-labels, set / pane / GitHub, export / import, hooks, CLI |
 | `profiles/default.yaml` | profile `default` (phases, actors, `done`, `fields`, `weights`) |
-| `keys.conf.example` | `file <pattern> <key template> [closed] [track]`, `profile <key glob> <profile>` |
+| `keys.conf.example` | `profile <key glob> <profile>`, `file <pattern> <key template> [closed] [track]` (outside the layout) |
 | `skills/task-status/SKILL.md` | skill: when and how Claude calls the CLI |
 | `hooks/hooks.json` | `SessionStart` and `PostToolUse` (`Write`) -> `task_status.py hook` |
 | `hooks/register.ts` | module: resolver registration, `$.state` `pane`, side-panel sections, `/task`, github-link, API `$.taskStatus.profiles` |
@@ -100,8 +100,12 @@ flowchart LR
 - `hook` (`SessionStart`, synchronous): no `task` / `file` label yet -> runs `session-labels observe --hook` first;
   all the session-labels calls of a hook run share `HOOK_BUDGET` (15 s, then skipped), base busy timeout 5 s ->
   `timeout` of `hooks.json` (30 s) stays above the whole run
-- `written` (`PostToolUse`): file matching `keys.conf`, not closed -> `file` for a task without a live file, or `new`
-  for a `track` pattern
+- key of a task file (`file_rule`): `session-labels key-of <path> --json` (`layout_key`, answer kept per path in the
+  process): `task` set -> key, closed = `archived`, track = open; in the layout without `task` -> no task; exit 1
+  (outside the layout) -> `file` lines of `keys.conf`; CLI missing / failing / timeout -> same, one stderr warning
+  per process
+- `written` (`PostToolUse`): task file (`file_rule`), not closed -> `file` for a task without a live file, or `new`
+  for a tracked file
 - profile of a task not found (plugin giving it uninstalled): `task_profile` returns a stand-in with the phases stored
   for the task (name kept, nothing added or lost), warning on stderr once per process and `warning` in `state()` /
   `pane()` / `show` / summary; `load_profile` of an unknown name (new task) -> `default` with the same warning
@@ -141,7 +145,8 @@ Nothing outside writes the task-status base: collect-usage, session-labels and g
 From the plugin folder: `python3 -m unittest discover -s tests`, `claude plugin test .` (module) and `npx -p typescript tsc -p .` (types). The Python tests
 need the session-labels CLI (`$SESSION_LABELS_CLI`, by default `../session-labels/bin/session-labels`; skipped without it) and the profile `odoo-ps` of
 `../task-status-odoo-ps/profiles` (given with `give_dirs`).
-- `test_task_status.py`: given profile folders, `keys.conf` keys and profiles, create / set / passes / unknown names,
+- `test_task_status.py`: given profile folders, keys from `key-of` (layout.conf: open / archived item, cache,
+  fallback to `keys.conf` when the CLI is missing / fails / times out, warning once), `keys.conf` keys and profiles, create / set / passes / unknown names,
   `find_task`, `list`, `pane` (badges, waits, `done_next`, title without key prefix), GitHub mapping (field pr emptied when going back before pr with a merged PR), session task,
   `new_key`, labels through the view `labels_v1` (value at T, ended left out, `bind_start`, base without the view),
   CLI `new` / `use` / `set`, resolver answers (binding, by label `task` / `file`, none, phase / pass, `since`, errors),

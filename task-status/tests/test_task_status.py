@@ -4,6 +4,7 @@ Run: python3 -m unittest discover -s tests (from the plugin folder). Everything 
 session-labels is the plugin next to this one (given by $SESSION_LABELS_CLI), on a temporary base, with the resolver of
 task-status registered (as the module does at session start).
 """
+import contextlib
 import io
 import json
 import os
@@ -60,6 +61,7 @@ class Base(unittest.TestCase):
         ts._GIVEN = None
         ts._STANDINS.clear()
         ts._WARNED.clear()
+        ts._KEY_OF.clear()
         os.environ.clear()
         os.environ.update(self.env)
         self.tmp.cleanup()
@@ -187,6 +189,66 @@ class TestKeys(Base):
         self.assertEqual(ts.file_key(f"{self.files}/shared/x/y.md")[0], "shared/x/y")
         self.assertEqual(ts.file_key("/elsewhere/z.md"), (None, False))
         self.assertEqual(ts.file_key(f"{self.files}/odoo/acme/tests-fixed.md"), (None, False))  # {id}: digits
+
+    def layout(self):
+        with open(f"{self.tmp.name}/sc/layout.conf", "w") as f:
+            f.write(f"project odoo {self.files}/work/*\nitem odoo [0-9]+\n")
+        return self.write("work/acme/tasks/4321-fix.md", "# Fix\n"), self.write("work/acme/tasks/archive/77-old.md", "x\n")
+
+    def test_key_of_layout(self):
+        # a work item of the session-labels layout: key = its task, open -> tracked, archived -> closed
+        open_item, archived = self.layout()
+        self.assertEqual(ts.file_rule(open_item, conn=self.conn), ("odoo/acme/4321", False, True))
+        self.assertEqual(ts.file_rule(archived, conn=self.conn), ("odoo/acme/77", True, False))
+        # in the layout but not an item: no task, keys.conf not read
+        readme = self.write("work/acme/tasks/README.md", "x\n")
+        with open(f"{self.tmp.name}/config/keys.conf", "a") as f:
+            f.write(f"file {self.files}/work/{{client}}/tasks/{{name}}.md work/{{client}}/{{name}} track\n")
+        self.assertEqual(ts.file_rule(readme, conn=self.conn), (None, False, False))
+        # outside the layout: the file lines of keys.conf
+        self.assertEqual(ts.file_key(f"{self.files}/odoo/acme/4321-a-b.md"), ("odoo/acme/4321", False))
+
+    def test_key_of_cached(self):
+        open_item, _archived = self.layout()
+        self.assertEqual(ts.file_key(open_item)[0], "odoo/acme/4321")
+        os.remove(f"{self.tmp.name}/sc/layout.conf")
+        self.assertEqual(ts.file_key(open_item)[0], "odoo/acme/4321")  # same process: answer kept
+
+    def test_written_tracks_layout_item(self):
+        open_item, archived = self.layout()
+        payload = {"session_id": "s1", "tool_input": {"file_path": open_item}}
+        self.assertIn("created", ts.written(self.conn, payload))
+        self.assertEqual(ts.get_task(self.conn, "odoo/acme/4321")["file"], os.path.realpath(open_item))
+        self.assertEqual(ts.written(self.conn, {"session_id": "s1", "tool_input": {"file_path": archived}}), "")
+
+    def fallback(self, cli):
+        self.layout()
+        os.environ["SESSION_LABELS_CLI"] = cli
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            first = ts.file_rule(f"{self.files}/odoo/acme/archive/4321-a-b.md", conn=self.conn)
+            second = ts.file_key(f"{self.files}/work/acme/tasks/4321-fix.md")
+        self.assertEqual(first, ("odoo/acme/4321", True, False))  # keys.conf
+        self.assertEqual(second, (None, False))  # layout not asked: not in keys.conf
+        self.assertEqual(err.getvalue().count("warning: session-labels key-of"), 1, err.getvalue())
+
+    def test_fallback_cli_missing(self):
+        self.fallback("")
+
+    def test_fallback_cli_fails(self):
+        fake = f"{self.tmp.name}/broken"
+        with open(fake, "w") as f:
+            f.write("#!/bin/sh\necho boom >&2\nexit 2\n")
+        os.chmod(fake, 0o755)
+        self.fallback(fake)
+
+    def test_fallback_cli_timeout(self):
+        fake = f"{self.tmp.name}/slow"
+        with open(fake, "w") as f:
+            f.write("#!/bin/sh\nexec sleep 5\n")
+        os.chmod(fake, 0o755)
+        with unittest.mock.patch.object(ts, "CLI_TIMEOUT", 0.6):
+            self.fallback(fake)
 
     def test_profile_of_key(self):
         self.assertEqual(ts.key_profile("odoo/acme/4321"), "odoo-ps")
@@ -385,8 +447,12 @@ class TestPane(Base):
         with open(f"{self.tmp.name}/config/profiles/odoo-ps.yaml", "w") as f:
             f.write("phases:\n  - key: a\ndone_next: clean {client} {id} {other}\n")
         self.new("odoo/acme/4321", "odoo-ps")
-        self.assertEqual(ts.key_vars("odoo/acme/4321"), {"client": "acme", "id": "4321"})
-        self.assertEqual(ts.key_vars("shared/a/b"), {"path": "a/b"})
+        self.assertEqual(ts.key_vars("odoo/acme/4321"), {"area": "odoo", "project": "acme", "item": "4321",
+                                                           "client": "acme", "id": "4321"})
+        self.assertEqual(ts.key_vars("shared/a/b"), {"area": "shared", "project": "a", "item": "b", "path": "a/b"})
+        conf = ([], [])  # no file line: placeholders of the layout key
+        self.assertEqual(ts.key_vars("odoo/acme/4321", conf), {"area": "odoo", "project": "acme", "item": "4321"})
+        self.assertEqual(ts.key_vars("odoo/acme", conf), {})
         self.assertEqual(self.run_cli("set", "--task", "odoo/acme/4321", "a=ok").returncode, 0)
         self.assertEqual(ts.state(self.conn, "odoo/acme/4321")["fields"]["next"], "clean acme 4321")
 
@@ -858,16 +924,17 @@ class TestSession(Base):
 
     def test_hook_runs_observe(self):
         # new session: no label yet -> the hook runs the resolvers of session-labels itself (session-name here)
-        path = self.write("shared/plan-abc.md", "---\nphases:\n---\n# Abc\n")
-        with open(f"{self.tmp.name}/sc/names.conf", "w") as f:
-            f.write(f"outils shared {self.files}/shared\n")
-        self.new("shared/abc", path=path)
-        transcript = self.write("t/s1.jsonl", json.dumps({"type": "custom-title", "customTitle": "outils : abc"},
+        path = self.write("tools/tasks/abc-plan.md", "---\nphases:\n---\n# Abc\n")
+        with open(f"{self.tmp.name}/sc/layout.conf", "w") as f:
+            f.write(f"project outils/tools {self.files}/tools\nitem outils/tools [a-z]+\n")
+        self.new("outils/tools/abc", path=path)
+        title = "[abc] tools : analysis - abc plan"
+        transcript = self.write("t/s1.jsonl", json.dumps({"type": "custom-title", "customTitle": title},
                                                        separators=(",", ":"))
                                 + "\n")
         out = self.run_cli("hook", stdin=json.dumps({"session_id": "s1", "transcript_path": transcript,
                                                      "cwd": self.files, "source": "startup"}))
-        self.assertIn("shared/abc", out.stdout, out.stderr)
+        self.assertIn("outils/tools/abc", out.stdout, out.stderr)
 
 
 class TestNoLabelWrite(Base):
@@ -896,7 +963,7 @@ class TestNoLabelWrite(Base):
             open(log, "w").close()
             out = self.run_cli(*args, session=session)
             self.assertEqual(out.returncode, 0, out.stderr)
-            return [line for line in ts.read(log).splitlines() if line != "db"]
+            return [line for line in ts.read(log).splitlines() if line != "db" and not line.startswith("key-of ")]
 
         self.assertEqual(requests("new", "--file", path), ["resolve --session s1"])
         self.assertEqual(requests("set", "brain=ok", "analysis=active"), ["resolve --session s1"])

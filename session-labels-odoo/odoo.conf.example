@@ -1,25 +1,20 @@
 # session-labels-odoo (odoo_labels.py): `<key> <value>` per line; copy to <plugin data dir>/config/odoo.conf (`odoo_labels.py config-dir` prints the dir).
 # Placeholders: {client}, {task_id} (digits of the odoo.com task); * = any part of a file or folder name.
+# Client folders and task files come from the layout of session-labels (layout.conf), session names from its resolver.
 
-# task file of a task (required, else inactive); the part before {client} is the folder of the clients
-task ~/odoo/clients/{client}/tasks/{task_id}-*.md
-# notes of a closed task (optional, repeatable)
-archive ~/odoo/clients/{client}/tasks/archive/{task_id}-*.md
-# worktree of a task (optional): a session started in it is bound to the task, its branch is shown
+# worktree of a task: a session started in it gets the task (labels project / task), its branch is shown
 worktree ~/odoo/worktrees/*-{task_id}
-# session name (optional): regex with the named groups client and task_id (optional: session without task),
-# e.g. "[1234567] my-client : activity - subject" or "my-client : subject"
-session ^(?:\[(?P<task_id>\d+)\]\s*)?(?P<client>[a-z0-9][a-z0-9-]*)\s*:
-# known activities (optional): the start of the rest of the name (before " - ") is the label activity when it
-# matches, else the whole rest is the subject
-activity ^(analysis|implementation|review pull/\d+|release pull/\d+|fix tests|upgrade)$
-# project of a client (label project)
-project odoo/{client}
+# project of a client (label project; default odoo/{client}, the space must match the layout)
+# project odoo/{client}
 # link of a task (optional)
 # task_url https://www.odoo.com/odoo/project.task/{task_id}
-# client file holding `- VAR : value` lines, and the values shown (optional): version, flow (staging -> "staging flow")
-# client_file ~/odoo/clients/{client}/README.md
-# client_var version ODOO_VERSION
-# client_var flow UAT_FLOW
-# GitHub repo of the client (`<org>/<repo>` of the origin of the first folder), given to github-link before the worktree
-# client_var repo ADDONS_PATH
+# client file holding `- VAR : value` lines; a client with this file is a client even outside the layout
+client_file ~/odoo/clients/{client}/README.md
+# values read from it: version (odoo18 -> 18.0), flow (staging -> "Flow" row)
+client_var version ODOO_VERSION
+client_var flow UAT_FLOW
+# main repo of the client (first folder of a comma list): client of a worktree, `<org>/<repo>` given to github-link
+client_var repo ADDONS_PATH
+# DB of the client (start context; default odoo<version>_<client>) and base branch of a repo shared between clients
+client_var db DB
+client_var branch BRANCH

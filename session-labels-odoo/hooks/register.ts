@@ -136,7 +136,7 @@ function changedLabels(before: unknown, after: unknown): boolean {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const started = await next(e)
-    // Its resolver, given to session-labels (kept in its base; priority 20: after task-status, before session-name).
+    // Its resolver (cwd in a task worktree -> task), given to session-labels (kept in its base; priority 20: after task-status, before session-name).
     // Not awaited: the call runs the session-labels CLI (a base write), the session start never waits for it.
     void (async () => {
       try {

@@ -1,6 +1,7 @@
-"""session-labels-odoo (odoo_labels.py): conf, resolve by name / worktree / cwd, archives, state.
+"""session-labels-odoo (odoo_labels.py): conf, worktree -> task resolver, find_task, state, client vars, context hook.
 
-Run: python3 -m unittest discover -s tests (from the mod folder). Everything happens in a temporary folder.
+Run: python3 -m unittest discover -s tests (from the mod folder). Everything happens in a temporary folder; the layout
+module comes from the sibling plugin session-labels, the layout itself is built in the tests.
 """
 import json
 import os
@@ -14,7 +15,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 
 import odoo_labels as odoo  # noqa: E402
 
-SESSION = r"^(?:\[(?P<task_id>\d+)\]\s*)?(?P<client>[a-z0-9-]+)\s*:"  # task optional
+layout = odoo.layout_module()
+GIT = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
 
 
 def touch(path, text=""):
@@ -24,69 +26,97 @@ def touch(path, text=""):
     return path
 
 
+def git(*args):
+    subprocess.run(["git", *args], check=True, capture_output=True, env={**os.environ, **GIT})
+
+
+@unittest.skipUnless(layout, "layout.py of session-labels not found")
 class TestOdoo(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.dir = self.tmp.name
-        self.conf = touch(f"{self.dir}/odoo.conf", "\n".join([
+        self.dir = d = os.path.realpath(self.tmp.name)
+        self.conf = touch(f"{d}/odoo.conf", "\n".join([
             "# comment",
-            f"task {self.dir}/clients/{{client}}/tasks/{{task_id}}-*.md",
-            f"archive {self.dir}/clients/{{client}}/tasks/archive/{{task_id}}-*.md",
-            f"archive {self.dir}/clients/{{client}}/tasks/archive/{{task_id}}.md",
-            f"worktree {self.dir}/worktrees/*-{{task_id}}",
-            f"session {SESSION}",
-            "project clients/{client}",
-            f"client_file {self.dir}/clients/{{client}}/CLAUDE.md",
+            f"worktree {d}/worktrees/*-{{task_id}}",
+            f"client_file {d}/clients/{{client}}/CLAUDE.md",
             "client_var version ODOO_VERSION",
             "client_var flow UAT_FLOW",
+            "client_var repo ADDONS_PATH",
+            "client_var db DB",
+            "client_var branch BRANCH",
+            "task value ignored",
         ]) + "\n")
         self.settings = odoo.conf(self.conf)
-        self.task = touch(f"{self.dir}/clients/acme/tasks/1234567-big-feature.md",
-                          "---\nphases:\n---\n# 1234567 (v2) - Big feature\n")
-        self.old = touch(f"{self.dir}/clients/acme/tasks/archive/7654321.md", "# Old one\n")
+        self.settings["_layout"] = layout.Layout([["project", "odoo", f"{d}/clients/*"], ["items", "chantiers"],
+                                                  ["item", "odoo", "[0-9]+"]])
+        self.repo = f"{d}/repos/psbe-acme"
+        touch(f"{d}/clients/acme/CLAUDE.md", f"# acme\n- ODOO_VERSION : odoo18\n- ADDONS_PATH : {self.repo},{self.repo}/x\n")
+        self.task = touch(f"{d}/clients/acme/chantiers/1234567-big-feature.md", "# 1234567 - Big feature\n")
+        self.old = touch(f"{d}/clients/acme/chantiers/archive/7654321.md", "# Old one\n")
+        patch = mock.patch.object(odoo, "launch_name", return_value="")  # not the claude running the tests
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def worktree(self, task_id="1234567", branch="18.0-1234567-x"):
+        if not os.path.isdir(self.repo):
+            git("init", "-q", "-b", "18.0", self.repo)
+            git("-C", self.repo, "commit", "-q", "--allow-empty", "-m", "init")
+        wt = f"{self.dir}/worktrees/psbe-acme-{task_id}"
+        git("-C", self.repo, "worktree", "add", "-q", "-b", branch, wt)
+        return wt
 
     def test_conf(self):
-        self.assertEqual(self.settings["session"], SESSION)
-        self.assertEqual(len(self.settings["archive"]), 2)
+        self.assertEqual(self.settings["project"], "odoo/{client}")
+        self.assertNotIn("task", self.settings)  # former key: ignored
         self.assertEqual(odoo.conf(f"{self.dir}/none.conf"), {})
-        self.assertEqual(odoo.conf(touch(f"{self.dir}/partial.conf", "worktree ~/wt/*-{task_id}\n")), {})
-        self.assertEqual(odoo.state({"project": "clients/acme"}, {}), {})
-        self.assertEqual(self.settings["client_var"], {"version": "ODOO_VERSION", "flow": "UAT_FLOW"})
+        self.assertEqual(odoo.conf(touch(f"{self.dir}/old.conf", "task ~/t/{client}/{task_id}.md\n")), {})
+        self.assertEqual(odoo.state({"project": "odoo/acme"}, {}), {})
+        self.assertEqual(self.settings["client_var"]["db"], "DB")
+
+    def test_clients(self):
+        touch(f"{self.dir}/clients/beta/notes.md")  # a project of the layout without client file
+        self.assertEqual(odoo.clients(self.settings), ["acme"])
+        self.assertTrue(odoo.is_client("beta", self.settings))  # project of the layout
+        self.settings["_layout"] = None  # no layout: client file only
+        self.assertTrue(odoo.is_client("acme", self.settings))
+        self.assertFalse(odoo.is_client("beta", self.settings))
+        self.assertIsNone(odoo.task_file("acme", "1234567", self.settings))
+
+    def test_task_file(self):
+        self.assertEqual(odoo.task_file("acme", "1234567", self.settings), self.task)
+        self.assertEqual(odoo.task_file("acme", "7654321", self.settings), self.old)  # archived
+        self.assertIsNone(odoo.task_file("acme", "999", self.settings))
 
     def test_state(self):
-        touch(f"{self.dir}/clients/acme/CLAUDE.md", "# acme\n- ODOO_VERSION : odoo18\n- UAT_FLOW : staging\n")
+        touch(f"{self.dir}/clients/acme/CLAUDE.md", "# acme\n- ODOO_VERSION : odoo18\n- UAT_FLOW : staging\n- DB : x\n")
         url = "https://www.odoo.com/odoo/project.task/1234567"
-        self.assertEqual(odoo.state({"project": "clients/acme", "task": "clients/acme/1234567"}, self.settings),
+        self.assertEqual(odoo.state({"project": "odoo/acme", "task": "odoo/acme/1234567"}, self.settings),
                          {"client": "acme", "version": "18.0", "flow": "staging", "taskId": "1234567",
                           "links": [{"label": "Task", "href": url, "text": "#1234567"}]})
-        # session of the client without task: no link, no worktree
-        self.assertEqual(odoo.state({"project": "clients/acme"}, self.settings),
+        self.assertEqual(odoo.state({"project": "odoo/acme"}, self.settings),
                          {"client": "acme", "version": "18.0", "flow": "staging", "links": []})
-        self.assertEqual(odoo.state({"project": "clients/other"}, self.settings), {})  # not a client folder
+        self.assertEqual(odoo.state({"project": "odoo/other"}, self.settings), {})  # not a client
         self.assertEqual(odoo.state({"project": "shared/x", "task": "shared/x"}, self.settings), {})
-        self.assertNotIn("taskId", odoo.state({"project": "clients/acme", "task": "clients/acme/x"}, self.settings))
+        self.assertNotIn("taskId", odoo.state({"project": "odoo/acme", "task": "odoo/acme/x"}, self.settings))
 
     def test_state_worktree_branch(self):
-        wt = f"{self.dir}/worktrees/acme-repo-1234567"
-        subprocess.run(["git", "init", "-q", "-b", "acme-1234567-feature", wt], check=True)
-        got = odoo.state({"project": "clients/acme", "task": "clients/acme/1234567"}, self.settings)
-        self.assertEqual((got["worktree"], got["branch"]), (wt, "acme-1234567-feature"))
-        self.assertNotIn("version", got)  # no client file
+        wt = self.worktree()
+        with mock.patch.object(odoo, "github_repo", return_value=""):
+            got = odoo.state({"project": "odoo/acme", "task": "odoo/acme/1234567"}, self.settings)
+        self.assertEqual((got["worktree"], got["branch"]), (wt, "18.0-1234567-x"))
 
     def test_state_cli_without_labels(self):
-        # no --labels (even with --session): empty labels, no other plugin's CLI called
         with mock.patch.object(odoo.subprocess, "run") as run:
             self.assertEqual(odoo.main(["state", "--session", "abc"]), {})
         run.assert_not_called()
 
     def test_client_vars(self):
         for raw, shown in (("saas-17.4", "17.4"), ("17.0", "17.0"), ("odoo16", "16.0")):
-            touch(f"{self.dir}/clients/acme/CLAUDE.md", f"- ODOO_VERSION : {raw}\n")
+            touch(f"{self.dir}/clients/acme/CLAUDE.md", f"- ODOO_VERSION : {raw}\n- DB : x\n- BRANCH : y\n")
             self.assertEqual(odoo.client_vars("acme", self.settings), {"version": shown})
 
     def test_client_var_repo(self):
-        self.settings["client_var"]["repo"] = "ADDONS_PATH"
         touch(f"{self.dir}/clients/acme/CLAUDE.md", "- ADDONS_PATH : /src/psbe-acme,/src/psbe-acme/sub\n")
         for stdout, code, shown in (("git@github.com:odoo-ps/psbe-acme.git\n", 0, {"repo": "odoo-ps/psbe-acme"}),
                                     ("https://github.com/o/r\n", 0, {"repo": "o/r"}),
@@ -95,45 +125,116 @@ class TestOdoo(unittest.TestCase):
                 self.assertEqual(odoo.client_vars("acme", self.settings), shown)
             self.assertEqual(run.call_args.args[0], ["git", "-C", "/src/psbe-acme", "remote", "get-url", "origin"])
 
-    def resolve(self, title="", cwd="/elsewhere"):
+    def resolve(self, cwd, title=""):
         return odoo.resolve({"title": title, "cwd": cwd}, self.settings).get("labels")
 
-    def test_resolve_name(self):
-        self.assertEqual(self.resolve("[1234567] acme : implementation - big feature"),
-                         {"project": "clients/acme", "task": "clients/acme/1234567", "activity": "implementation",
-                          "subject": "big feature", "file": self.task})
-        self.assertEqual(self.resolve("[1234567] acme : analysis"),
-                         {"project": "clients/acme", "task": "clients/acme/1234567", "activity": "analysis",
-                          "file": self.task})
-        # no task: free session of the client; task without file: no file label
-        self.assertEqual(self.resolve("acme : release notes"), {"project": "clients/acme", "subject": "release notes"})
-        self.assertEqual(self.resolve("[999] acme : x"),
-                         {"project": "clients/acme", "task": "clients/acme/999", "activity": "x"})
-        self.assertIsNone(self.resolve("outils : x"))  # not a client folder
-        self.settings["activity"] = r"^(analysis|implementation|review pull/\d+)$"  # known activities
-        self.assertEqual(self.resolve("[999] acme : fix the export")["subject"], "fix the export")
-        self.assertNotIn("activity", self.resolve("[999] acme : fix - the export"))
-        self.assertEqual(self.resolve("[999] acme : fix - the export")["subject"], "fix - the export")
-        got = self.resolve("[999] acme : review pull/12 - typo")
-        self.assertEqual((got["activity"], got["subject"]), ("review pull/12", "typo"))
-        self.assertEqual(self.resolve("acme : analysis")["activity"], "analysis")
-        del self.settings["activity"]
-        self.assertIsNone(self.resolve("[1] unknown : x"))
-        self.assertIsNone(self.resolve("[1234567] other : x"))  # unknown client
+    def test_resolve_worktree(self):
+        wt = self.worktree()
+        os.makedirs(f"{wt}/sub")
+        want = {"area": "odoo", "project": "odoo/acme", "task": "odoo/acme/1234567", "file": self.task}
+        self.assertEqual(self.resolve(f"{wt}/sub"), want)
+        self.assertEqual(self.resolve(wt, "acme : notes"), want)  # name of the same client without item
+        self.assertEqual(self.resolve(wt, "outils : x"), want)  # name outside the layout
+        self.assertIsNone(self.resolve(wt, "[1234567] acme : analysis - x"))  # session-name decides
+        touch(f"{self.dir}/clients/beta/CLAUDE.md")
+        self.assertIsNone(self.resolve(wt, "beta : x"))  # another client named: no contradiction
+        self.assertIsNone(self.resolve(f"{wt}x"))
+        self.assertIsNone(self.resolve(f"{self.dir}/clients/acme"))  # no worktree: session-name's job
+        self.assertIsNone(self.resolve(f"{self.dir}/worktrees/psbe-acme-1234567"[:-1]))
+        self.assertEqual(odoo.resolve({"cwd": wt}, {}), {})  # no conf
 
-    def test_resolve_archive(self):
-        self.assertNotIn("file", self.resolve("[7654321] acme : x"))  # closed task: no file label
+    def test_worktree_client_shared_repo(self):
+        wt = self.worktree()
+        touch(f"{self.dir}/clients/beta/CLAUDE.md", f"- ADDONS_PATH : {self.repo}\n- BRANCH : 18.0-beta\n")
+        self.assertEqual(odoo.worktree_client(wt, "1234567", self.settings), "acme")  # the task file decides
+        os.remove(self.task)
+        self.assertIsNone(odoo.worktree_client(wt, "1234567", self.settings))  # ambiguous
+        touch(f"{self.dir}/clients/beta/chantiers/1234567-x.md")
+        self.assertEqual(odoo.worktree_client(wt, "1234567", self.settings), "beta")
 
-    def test_resolve_cwd(self):
-        os.makedirs(f"{self.dir}/worktrees/acme-1234567/sub")
-        self.assertEqual(self.resolve(cwd=f"{self.dir}/worktrees/acme-1234567/sub"),
-                         {"project": "clients/acme", "task": "clients/acme/1234567", "file": self.task})
-        self.assertEqual(self.resolve(cwd=f"{self.dir}/worktrees/acme-1234567")["file"], self.task)
-        self.assertEqual(self.resolve(cwd=f"{self.dir}/worktrees/acme-1234567x"), None)
-        self.assertEqual(self.resolve(cwd=f"{self.dir}/worktrees/acme-555"), None)
-        self.assertEqual(self.resolve(cwd=f"{self.dir}/clients/acme/tasks"), {"project": "clients/acme"})
-        self.assertIsNone(self.resolve(cwd=f"{self.dir}/clients"))
-        self.assertEqual(odoo.resolve({"title": "acme : x"}, {}), {})  # no conf
+    def test_worktree_client_without_repo(self):
+        os.makedirs(f"{self.dir}/worktrees/old-1234567")  # not a git folder: the task file decides
+        self.assertEqual(odoo.worktree_client(f"{self.dir}/worktrees/old-1234567", "1234567", self.settings), "acme")
+        self.assertIsNone(odoo.worktree_client(f"{self.dir}/worktrees/old-1234567", "555", self.settings))
+
+    def test_find_task(self):
+        wt = self.worktree()
+        self.assertEqual(odoo.find_task("/elsewhere", "[999] acme : x", self.settings), ("acme", "999"))
+        self.assertEqual(odoo.find_task("/elsewhere", "[999] odoo/acme : x", self.settings), ("acme", "999"))
+        self.assertEqual(odoo.find_task(wt, "acme : x", self.settings), ("acme", "1234567"))
+        self.assertEqual(odoo.find_task("/elsewhere", "[1] unknown : x", self.settings), (None, None))
+        self.assertEqual(odoo.find_task("/elsewhere", "acme : x", self.settings), (None, None))
+        self.settings["_layout"] = None  # no layout: client known by its client file
+        self.assertEqual(odoo.find_task("/elsewhere", "[999] acme : x", self.settings), ("acme", "999"))
+
+    def context(self, cwd, title="", now=None, session="s1"):
+        transcript = touch(f"{self.dir}/t.jsonl", json.dumps({"type": "custom-title", "customTitle": title}) + "\n"
+                           if title else "")
+        with mock.patch.object(odoo, "labels_now", return_value=now or {}) as asked:
+            out = odoo.context({"session_id": session, "cwd": cwd, "transcript_path": transcript}, self.settings)
+        self.asked = asked.called
+        return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else ""
+
+    def test_context_worktree(self):
+        wt = self.worktree()
+        text = self.context(wt, "[1234567] acme : implementation - big feature")
+        self.assertIn("Odoo task 1234567 of client acme (version 18.0).", text)
+        self.assertIn(f"Task file: {self.task}.", text)
+        self.assertIn(f"worktree {wt} (branch 18.0-1234567-x) -> work and commit only there, never in the main repo "
+                      f"{self.repo}.", text)
+        self.assertIn("`odoo-task-db status odoo18_acme 1234567`", text)
+        self.assertIn('Session name already set: "[1234567] acme : implementation - big feature"', text)
+        self.assertNotIn("base branch", text)
+        self.assertFalse(self.asked)
+        text = self.context(wt)  # no name: task from the worktree, no rename line
+        self.assertIn("Odoo task 1234567 of client acme", text)
+        self.assertNotIn("Session name", text)
+        touch(f"{self.dir}/clients/acme/CLAUDE.md", f"- ODOO_VERSION : saas-17.4\n- ADDONS_PATH : {self.repo}\n"
+                                                     "- DB : acme_db\n- BRANCH : saas-17.4-acme\n")
+        text = self.context(wt)
+        self.assertIn("`odoo-task-db status acme_db 1234567`", text)
+        self.assertIn("base branch of the client = saas-17.4-acme", text)
+        self.assertIn("`gh pr create --base saas-17.4-acme`", text)
+
+    def test_context_main_repo(self):
+        os.makedirs(f"{self.repo}/addons")
+        text = self.context(f"{self.repo}/addons", "[1234567] acme : analysis - x")
+        self.assertIn(f"WARNING: no worktree for this task, the session is in the main repo {self.repo}.", text)
+        self.assertIn("origin/<default branch>", text)
+        self.assertNotIn("odoo-task-db", text)
+        text = self.context("/elsewhere", "[1234567] acme : analysis - x")  # neither worktree nor main repo
+        self.assertNotIn("WARNING", text)
+        self.assertIn("Session name already set", text)
+
+    def test_context_from_labels(self):
+        # name without task (e.g. after /clear): the labels of session-labels give it
+        now = {"title": "acme : notes", "labels": {"project": "odoo/acme", "task": "odoo/acme/1234567"}}
+        text = self.context("/elsewhere", now=now)
+        self.assertIn("Odoo task 1234567 of client acme", text)
+        self.assertIn('Session name already set: "acme : notes"', text)
+
+    def test_context_no_task(self):
+        self.assertEqual(self.context("/elsewhere", "acme : release notes"), "")
+        self.assertTrue(self.asked)
+        self.assertEqual(self.context("/elsewhere", now={"labels": {"project": "odoo/acme", "task": "odoo/acme/x"}}), "")
+        self.assertEqual(self.context("/elsewhere", "outils : x"), "")
+        self.assertEqual(odoo.context({"cwd": "/"}, {}), "")  # no conf
+        self.assertEqual(odoo.context(None, self.settings), "")
+
+    def test_context_cli_never_fails(self):
+        script = os.path.join(os.path.dirname(odoo.__file__), "odoo_labels.py")
+        env = {**os.environ, "SESSION_LABELS_ODOO_CONFIG": self.dir, "SESSION_LABELS_ROOT": ""}
+        for stdin in ("not json", "[1]", json.dumps({"cwd": "/", "session_id": "x", "transcript_path": "/none"})):
+            done = subprocess.run([sys.executable, script, "context"], input=stdin, capture_output=True, text=True,
+                                  env=env, timeout=30)
+            self.assertEqual((done.returncode, done.stdout), (0, ""))
+        wt = self.worktree()  # without layout: task from the worktree (repo match), no task file line
+        done = subprocess.run([sys.executable, script, "context"], input=json.dumps({"cwd": wt, "session_id": ""}),
+                              capture_output=True, text=True, env=env, timeout=30)
+        self.assertEqual(done.returncode, 0)
+        text = json.loads(done.stdout)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("Odoo task 1234567 of client acme", text)
+        self.assertNotIn("Task file", text)
 
 
 class ConfigDir(unittest.TestCase):
@@ -187,10 +288,10 @@ class ConfigDir(unittest.TestCase):
     def test_legacy_moved(self):
         self.install("session-labels-odoo@market")
         legacy = os.path.join(self.xdg_config, "session-labels-odoo")
-        touch(os.path.join(legacy, "odoo.conf"), "task /t/{client}/{task_id}.md\n")
+        touch(os.path.join(legacy, "odoo.conf"), "worktree /w/*-{task_id}\n")
         moved = os.path.join(self.data(), "config", "odoo.conf")
         self.assertEqual(odoo.conf_path(), moved)
-        self.assertEqual(odoo.conf()["task"], "/t/{client}/{task_id}.md")
+        self.assertEqual(odoo.conf()["worktree"], "/w/*-{task_id}")
         self.assertTrue(os.path.isfile(moved))
         self.assertFalse(os.path.exists(legacy))
 
@@ -204,7 +305,7 @@ class ConfigDir(unittest.TestCase):
         self.assertEqual(odoo.config_dir(), os.devnull)
         self.assertEqual(odoo.config_dir(), os.devnull)
         self.assertEqual(odoo.conf(), {})  # inactive, no exception
-        self.assertEqual(odoo.resolve({"title": "acme : x"}, odoo.conf()), {})
+        self.assertEqual(odoo.resolve({"cwd": "/w/x-1"}, odoo.conf()), {})
 
     def test_cli_prints_dir(self):
         self.install("session-labels-odoo@market")

@@ -1,34 +1,36 @@
 #!/usr/bin/env python3
-"""session-labels-odoo: labels and state of the Odoo sessions (client, task, worktree, version) - JSON in, JSON out.
+"""session-labels-odoo: what is Odoo specific in a session (task worktree, client vars, task link, start context).
 
-Usage: odoo_labels.py resolve  {session, cwd, title, transcript} -> {labels: {project, task?, activity?, subject?, file?}}
-                               or {} (resolver of session-labels, resolvers.conf)
-       odoo_labels.py state    --labels '<json>'  -> {client, taskId?, version?, flow?, worktree?, branch?, links} or {}
-                               (not an Odoo session, or no --labels); reads only the labels project and task
+Usage: odoo_labels.py resolve  {session, cwd, title, transcript} -> {labels: {area, project, task, file?}} or {}
+                               (resolver of session-labels: only a cwd inside a task worktree, see Resolve)
+       odoo_labels.py state    --labels '<json>'  -> {client, taskId?, version?, flow?, repo?, worktree?, branch?, links}
+                               or {} (not an Odoo session, or no --labels); reads only the labels project and task
+       odoo_labels.py context  SessionStart hook payload on stdin -> hook JSON with additionalContext, or nothing
        odoo_labels.py config-dir  -> prints the config dir (plain text; exit 1 when it cannot be used)
 
 Conf: odoo.conf of the config dir ($SESSION_LABELS_ODOO_CONFIG, else `<plugin data dir>/config`; the former
-~/.config/session-labels-odoo is moved there on first use; example odoo.conf.example), one
-`<key> <value>` per line (`#` comment lines, unknown keys ignored; no conf or no `task` -> inactive):
-  task        task file of a task, placeholders {client} and {task_id}, glob allowed
-              (e.g. ~/odoo/clients/{client}/tasks/{task_id}-*.md); the part before {client} = folder of the clients
-  archive     notes of a closed task (same placeholders, repeatable): task files too
-  worktree    folder of the task worktree (placeholder {task_id}, glob allowed): a session in it is bound to the task
-  session     regex on the session name, named groups `client` and `task_id` (optional group: session without task,
-              e.g. ^(?:\\[(?P<task_id>\\d+)\\]\\s*)?(?P<client>[a-z0-9-]+)\\s*:), the rest of the name after the match
-              being `<activity> - <subject>`, `<activity>` or `<subject>`
-  activity    regex of the known activities (e.g. ^(analysis|implementation|review pull/\\d+)$): the part of the rest
-              before ` - ` (or the whole rest) is the label `activity` when it matches, else the whole rest is
-              `subject`; without it: `<a> - <s>` with a task -> activity / subject, a rest alone -> activity with a
-              task, subject without one
+~/.config/session-labels-odoo is moved there on first use; example odoo.conf.example), one `<key> <value>` per line
+(`#` comment lines, unknown keys ignored; no conf or no known key -> inactive):
+  worktree    folder of a task worktree (placeholder {task_id}, glob allowed): a session in it is bound to the task
   project     project of a client, label `project` (default odoo/{client}); label task = <project>/<task_id>
   task_url    link of a task (default https://www.odoo.com/odoo/project.task/{task_id})
-  client_file file of a client holding `- VAR : value` lines (placeholder {client}, e.g. ~/odoo/clients/{client}/README.md)
-  client_var  `<name> <VAR>`: value of VAR in client_file given as <name> (repeatable; `version` -> 18.0 from odoo18;
-              `repo` -> `<org>/<repo>` of the GitHub `origin` of the first folder of a comma list, e.g. ADDONS_PATH)
-Task (find_task, importable by other scripts): from the session name, else from the cwd (worktree).
-Resolve: client (and task) from the name, else the worktree, else the cwd under the folder of a client.
+  client_file file of a client holding `- VAR : value` lines (placeholder {client}); a client = a project of the layout
+              or a client with this file
+  client_var  `<name> <VAR>`: value of VAR in client_file given as <name> (repeatable). Known names: `version`
+              (shown 18.0 from odoo18), `flow`, `repo` (first folder of a comma list, e.g. ADDONS_PATH: main repo of
+              the client; shown as `<org>/<repo>` of its GitHub origin), `db` (DB of the client, default
+              odoo<version>_<client>), `branch` (base branch of a repo shared between clients)
+Layout (task files, client folders): layout.py of the plugin session-labels, found through $SESSION_LABELS_ROOT
+(authoritative, '' = none), else the sibling folder `session-labels`, else its installPath in installed_plugins.json;
+without it: no task file, clients known by their client_file only.
+Resolve: the session name names a project of the layout (other than the worktree client, or with an item) -> {}
+(the resolver session-name decides); else a cwd inside a task worktree -> its task. Client of a worktree: the client
+whose main repo (`repo`) is the git common dir of the worktree, the task file deciding between clients sharing a repo;
+no repo match -> the only client with a task file of that id.
 State: client and task from the labels project / task; branch of the worktree while it exists; writes nothing.
+Context: task of the session from its name (transcript custom title, else `claude -n`) or worktree, else from the
+labels of session-labels (`now`); prints worktree / branch / DB / base branch hints and the session name.
+find_task(cwd, name), importable by other scripts: (client, task_id) from the session name, else the worktree.
 """
 import glob
 import json
@@ -40,11 +42,15 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import plugin_data  # noqa: E402
 
-KEYS = {"task", "archive", "worktree", "session", "activity", "project", "task_url", "client_file", "client_var"}
-RAW = {"session", "activity", "task_url", "client_var"}  # values without ~ expansion
+HERE = os.path.dirname(os.path.realpath(__file__))
+KEYS = {"worktree", "project", "task_url", "client_file", "client_var"}
+RAW = {"task_url", "client_var"}  # values without ~ expansion
 TASK_URL = "https://www.odoo.com/odoo/project.task/{task_id}"
 GITHUB_RE = re.compile(r"^(?:git@github\.com:|ssh://git@github\.com/|https://(?:[^@/]+@)?github\.com/)([\w.-]+/[\w.-]+?)(?:\.git)?/?$")
+GIT_TIMEOUT = 3  # seconds per git call
+NOW_TIMEOUT = 4  # seconds for `session-labels now` in the context hook
 _warned = []
+_layout = {}  # cache: module, root
 
 
 def config_dir():
@@ -70,30 +76,83 @@ def conf_path():
 
 
 def conf(path=None):
-    """Return the settings of odoo.conf: {key: value}, `archive` as a list, `client_var` as {name: VAR}; {} without
-    conf or `task`."""
-    settings = {"archive": [], "client_var": {}}
+    """Return the settings of odoo.conf: {key: value}, `client_var` as {name: VAR}; {} without conf or known key."""
+    settings = {"client_var": {}}
     try:
         with open(path or conf_path(), encoding="utf-8") as f:
             lines = [line.strip().split(None, 1) for line in f if line.strip() and not line.startswith("#")]
     except OSError:
         return {}
-    for key, value in (p for p in lines if len(p) == 2 and p[0] in KEYS):
+    known = [p for p in lines if len(p) == 2 and p[0] in KEYS]
+    for key, value in known:
         value = value.strip() if key in RAW else os.path.expanduser(value.strip())
-        if key == "archive":
-            settings["archive"].append(value)
-        elif key == "client_var":
+        if key == "client_var":
             name, _, var = value.partition(" ")
             if var.strip():
                 settings["client_var"][name] = var.strip()
         else:
             settings[key] = value
-    if "task" not in settings:
+    if not known:
         return {}
     settings.setdefault("project", "odoo/{client}")
     settings.setdefault("task_url", TASK_URL)
     return settings
 
+
+# --- layout of session-labels ----------------------------------------------------------------------------------
+
+def session_labels_root():
+    """Return the folder of the plugin session-labels (holding layout.py), or ''."""
+    if "SESSION_LABELS_ROOT" in os.environ:
+        return os.environ["SESSION_LABELS_ROOT"]
+    sibling = os.path.join(os.path.dirname(HERE), "session-labels")
+    if os.path.isfile(os.path.join(sibling, "layout.py")):
+        return sibling
+    try:
+        with open(os.path.join(plugin_data.config_dir(), "plugins", "installed_plugins.json"), encoding="utf-8") as f:
+            plugins = json.load(f).get("plugins", {})
+        for key in sorted(plugins):
+            if key.partition("@")[0] == "session-labels":
+                for entry in plugins[key]:
+                    root = entry.get("installPath") or ""
+                    if os.path.isfile(os.path.join(root, "layout.py")):
+                        return root
+    except (OSError, ValueError, AttributeError, TypeError):
+        pass
+    return ""
+
+
+def layout_module():
+    """Return the module layout of session-labels, or None."""
+    if "module" not in _layout:
+        root, _layout["module"] = session_labels_root(), None
+        if root and os.path.isfile(os.path.join(root, "layout.py")):
+            sys.path.insert(1, root)
+            try:
+                import layout
+                _layout["module"], _layout["root"] = layout, root
+            except Exception:  # noqa: BLE001 - a broken peer: no layout
+                pass
+    return _layout["module"]
+
+
+def layout_of(settings):
+    """Return the Layout of session-labels (settings["_layout"] when set, e.g. tests), or None."""
+    if "_layout" not in settings:
+        module = layout_module()
+        try:
+            settings["_layout"] = module.load() if module else None
+        except Exception:  # noqa: BLE001
+            settings["_layout"] = None
+    return settings["_layout"] or None
+
+
+def parse_name(title):
+    module = layout_module()
+    return module.parse_name(title) if module and title else None
+
+
+# --- clients and tasks -----------------------------------------------------------------------------------------
 
 def pattern_re(pattern):
     """Return the regex of a path pattern: {client} and {task_id} captured, * = any name part."""
@@ -116,78 +175,40 @@ def read(path):
         return ""
 
 
-def parse(path, settings):
-    """Return (client, task_id) of a task file or archived notes, or (None, None)."""
-    for pattern in [settings["task"]] + settings["archive"]:
-        m = re.fullmatch(pattern_re(pattern), path or "")
-        if m and "client" in m.groupdict() and "task_id" in m.groupdict():
-            return m.group("client"), m.group("task_id")
-    return None, None
-
-
-def clients_dir(settings):
-    """Return the folder of the clients (part of `task` before {client}, ending with /)."""
-    return settings["task"].split("{client}")[0]
+def project_key(client, settings):
+    return fill(settings["project"], client)
 
 
 def is_client(client, settings):
-    return bool(client) and os.path.isdir(clients_dir(settings) + client)
+    """A client: a project of the layout (key from the `project` template) or a client with its client_file."""
+    if not client or "/" in client:
+        return False
+    lay = layout_of(settings)
+    if lay and lay.project(project_key(client, settings)):
+        return True
+    return bool(settings.get("client_file")) and os.path.isfile(fill(settings["client_file"], client))
 
 
-def find_task(cwd, name, settings=None):
-    """Return (client, task_id) of a session, from its name else its cwd, or (None, None)."""
-    settings = conf() if settings is None else settings
-    if not settings:
-        return None, None
-    m = settings.get("session") and re.match(settings["session"], name or "")
-    if m and m.groupdict().get("task_id") and is_client(m.group("client"), settings):
-        return m.group("client"), m.group("task_id")
-    if settings.get("worktree") and cwd:
-        m = re.match(pattern_re(settings["worktree"]) + r"(?:/|$)", cwd)
-        if m:
-            for path in sorted(glob.glob(fill(settings["task"], task_id=m.group("task_id")))):
-                client, task_id = parse(path, settings)
-                if client:
-                    return client, task_id
-    return None, None
+def client_of(project, settings):
+    """Return the client of a label project (template `project` of the conf), or None."""
+    m = re.fullmatch(re.escape(settings["project"]).replace(re.escape("{client}"), r"(?P<client>[^/]+)"), project or "")
+    return m.group("client") if m and is_client(m.group("client"), settings) else None
 
 
-def resolve(payload, settings=None):
-    """Return the labels of a session from its name, else its worktree, else its cwd: {labels: {...}} or {}."""
-    settings = conf() if settings is None else settings
-    if not settings:
-        return {}
-    title, cwd = (payload.get("title") or "").strip(), payload.get("cwd") or ""
-    client = task_id = None
-    labels = {}
-    m = settings.get("session") and re.match(settings["session"], title)
-    if m and is_client(m.group("client"), settings):
-        client, task_id = m.group("client"), m.groupdict().get("task_id")
-        labels.update(activity_subject(title[m.end():].strip(), task_id, settings))
-    if not client:
-        client, task_id = find_task(cwd, "", settings)
-    if not client and cwd:
-        m = re.match(re.escape(clients_dir(settings)) + r"([^/]+)(?:/|$)", os.path.realpath(cwd) + "/")
-        client = m.group(1) if m and is_client(m.group(1), settings) else None
-    if not client:
-        return {}
-    project = fill(settings["project"], client)
-    labels["project"] = project
-    if task_id:
-        labels["task"] = f"{project}/{task_id}"
-        path = task_file(client, task_id, settings=settings)
-        if path:
-            labels["file"] = path
-    return {"labels": {k: v for k, v in labels.items() if v}}
+def clients(settings):
+    """Return the clients with a client_file (sorted)."""
+    if not settings.get("client_file"):
+        return []
+    rx = pattern_re(settings["client_file"])
+    found = (re.fullmatch(rx, p) for p in glob.glob(fill(settings["client_file"], "*")))
+    return sorted({m.group("client") for m in found if m and "client" in m.groupdict()})
 
 
 def task_file(client, task_id, settings=None):
-    """Return the task file of a task, or None."""
+    """Return the task file of a task (layout of session-labels: open, else archived), or None."""
     settings = conf() if settings is None else settings
-    if not (settings and client and task_id):
-        return None
-    files = sorted(glob.glob(fill(settings["task"], client, task_id)))
-    return files[0] if files else None
+    lay = layout_of(settings) if settings and client and task_id else None
+    return lay.item_file(f"{project_key(client, settings)}/{task_id}") if lay else None
 
 
 def task_worktree(task_id, settings=None):
@@ -199,54 +220,146 @@ def task_worktree(task_id, settings=None):
     return found[0] if found else None
 
 
+def git(folder, *args):
+    """Return the stdout of a git command in a folder ('' on failure)."""
+    try:
+        out = subprocess.run(["git", "-C", folder, *args], capture_output=True, text=True, timeout=GIT_TIMEOUT)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return out.stdout.strip() if out.returncode == 0 else ""
+
+
 def git_branch(folder):
     """Return the current branch of a worktree, or ''."""
-    out = subprocess.run(["git", "-C", folder, "branch", "--show-current"], capture_output=True, text=True)
-    return out.stdout.strip()
+    return git(folder, "branch", "--show-current")
+
+
+def main_repo(folder):
+    """Return the main repo (realpath) of a git worktree or repo, or ''."""
+    common = git(folder, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    if not common:
+        return ""
+    common = os.path.realpath(common)
+    return os.path.dirname(common) if os.path.basename(common) == ".git" else common
 
 
 def github_repo(folder):
     """Return `<org>/<repo>` of the GitHub `origin` of a folder, or ''."""
-    out = subprocess.run(["git", "-C", os.path.expanduser(folder), "remote", "get-url", "origin"], capture_output=True, text=True)
-    m = GITHUB_RE.match(out.stdout.strip()) if out.returncode == 0 else None
+    m = GITHUB_RE.match(git(os.path.expanduser(folder), "remote", "get-url", "origin"))
     return m.group(1) if m else ""
 
 
-def activity_subject(rest, task_id, settings):
-    """Return the labels activity / subject of the rest of a session name (see `activity` in the docstring)."""
-    head, sep, tail = (part.strip() for part in rest.partition(" - "))
-    known = settings.get("activity")
-    if known:
-        if re.search(known, head):
-            return {"activity": head, **({"subject": tail} if sep and tail else {})}
-        return {"subject": rest} if rest else {}
-    if task_id and sep:
-        return {"activity": head, "subject": tail}
-    return ({"activity": rest} if task_id else {"subject": rest}) if rest else {}
-
-
-def client_vars(client, settings):
-    """Return {name: value} of the client_var lines found in the client file ('- VAR : value')."""
+def client_values(client, settings):
+    """Return {name: raw value} of the client_var lines found in the client file ('- VAR : value')."""
     text = read(fill(settings["client_file"], client)) if settings.get("client_file") else ""
     found = {}
     for name, var in settings["client_var"].items():
         m = re.search(rf"^-\s*{re.escape(var)}\s*:\s*(\S+)", text, re.M)
         if m:
             found[name] = m.group(1)
-    if "version" in found:  # odoo18 / saas-17.4 / 17.0 -> 18.0 / 17.4 / 17.0
-        version = re.sub(r"^\D+", "", found["version"])
-        found["version"] = f"{version}.0" if version.isdigit() else version or found["version"]
-    if "repo" in found:  # /a/psbe-acme,/a/psbe-acme/sub -> odoo-ps/psbe-acme (dropped without a GitHub origin)
+    return found
+
+
+def repo_dir(values):
+    """Return the main repo folder of client values (first folder of `repo`), or ''."""
+    first = (values.get("repo") or "").split(",")[0].strip()
+    return os.path.realpath(os.path.expanduser(first)) if first else ""
+
+
+def shown_version(raw):
+    """odoo18 / saas-17.4 / 17.0 -> 18.0 / 17.4 / 17.0"""
+    version = re.sub(r"^\D+", "", raw)
+    return f"{version}.0" if version.isdigit() else version or raw
+
+
+def client_vars(client, settings):
+    """Return the client values as shown: version 18.0, repo `<org>/<repo>` (dropped without a GitHub origin)."""
+    found = {k: v for k, v in client_values(client, settings).items() if k not in ("db", "branch")}
+    if "version" in found:
+        found["version"] = shown_version(found["version"])
+    if "repo" in found:  # /a/psbe-acme,/a/psbe-acme/sub -> odoo-ps/psbe-acme
         found["repo"] = github_repo(found["repo"].split(",")[0])
         if not found["repo"]:
             del found["repo"]
     return found
 
 
-def client_of(project, settings):
-    """Return the client of a label project (template `project` of the conf), or None."""
-    m = re.fullmatch(re.escape(settings["project"]).replace(re.escape("{client}"), r"(?P<client>[^/]+)"), project or "")
-    return m.group("client") if m and is_client(m.group("client"), settings) else None
+def worktree_task(cwd, settings):
+    """Return (worktree folder, task_id) of a cwd inside a task worktree, or (None, None)."""
+    if not (settings.get("worktree") and cwd):
+        return None, None
+    path = os.path.realpath(cwd)
+    for candidate in dict.fromkeys([cwd, path]):
+        m = re.match(pattern_re(settings["worktree"]) + r"(?:/|$)", candidate)
+        if m:
+            return candidate[:m.end()].rstrip("/"), m.group("task_id")
+    return None, None
+
+
+def worktree_client(folder, task_id, settings):
+    """Return the client of a task worktree: its main repo vs the `repo` of the clients, the task file deciding
+    between clients sharing that repo; no repo match -> the only client with a task file of that id. Or None."""
+    main = main_repo(folder)
+    every = clients(settings)
+    same = [c for c in every if main and repo_dir(client_values(c, settings)) == main]
+    if len(same) == 1:
+        return same[0]
+    with_file = [c for c in (same or every) if task_file(c, task_id, settings)]
+    return with_file[0] if len(with_file) == 1 else None
+
+
+def name_task(title, settings):
+    """Return (client, task_id or '') of a session name naming a client, or (None, None)."""
+    name = parse_name(title)
+    if not name:
+        return None, None
+    lay = layout_of(settings)
+    project = lay.project(name["project"]) if lay else None
+    client = client_of(f"{project.area}/{project.name}", settings) if project else None
+    if not client and "/" not in name["project"]:
+        client = name["project"] if is_client(name["project"], settings) else None
+    return (client, name["item"] if name["item"].isdigit() else "") if client else (None, None)
+
+
+def find_task(cwd, name, settings=None):
+    """Return (client, task_id) of a session, from its name else its cwd (task worktree), or (None, None)."""
+    settings = conf() if settings is None else settings
+    if not settings:
+        return None, None
+    client, task_id = name_task(name, settings)
+    if client and task_id:
+        return client, task_id
+    folder, task_id = worktree_task(cwd, settings)
+    client = worktree_client(folder, task_id, settings) if folder else None
+    return (client, task_id) if client else (None, None)
+
+
+# --- resolver, state -------------------------------------------------------------------------------------------
+
+def resolve(payload, settings=None):
+    """Return the labels of a session in a task worktree {labels: {area, project, task, file?}}, or {}.
+    A session name naming a project of the layout decides (resolver session-name): {} unless it names the client
+    of the worktree without an item."""
+    settings = conf() if settings is None else settings
+    if not settings:
+        return {}
+    folder, task_id = worktree_task(payload.get("cwd") or "", settings)
+    if not folder:
+        return {}
+    name = parse_name((payload.get("title") or "").strip())
+    lay = layout_of(settings)
+    named = lay.project(name["project"]) if name and lay else None
+    client = worktree_client(folder, task_id, settings)
+    if not client:
+        return {}
+    project = project_key(client, settings)
+    if named and (name["item"] or f"{named.area}/{named.name}" != project):
+        return {}
+    labels = {"area": project.split("/")[0], "project": project, "task": f"{project}/{task_id}"}
+    path = task_file(client, task_id, settings)
+    if path:
+        labels["file"] = path
+    return {"labels": labels}
 
 
 def state(labels, settings=None):
@@ -256,7 +369,7 @@ def state(labels, settings=None):
     if not client:
         return {}
     out = {"client": client, **client_vars(client, settings), "links": []}
-    project = fill(settings["project"], client)
+    project = project_key(client, settings)
     task = labels.get("task") or ""
     task_id = task[len(project) + 1:] if task.startswith(project + "/") else ""
     if task_id.isdigit():
@@ -268,6 +381,112 @@ def state(labels, settings=None):
             out["worktree"] = worktree
             out["branch"] = git_branch(worktree)
     return out
+
+
+# --- session start context -------------------------------------------------------------------------------------
+
+def transcript_title(transcript):
+    """Return the last custom title written in a transcript, or ''."""
+    if not transcript or not os.path.isfile(transcript):
+        return ""
+    title = ""
+    with open(transcript, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            if '"custom-title"' in line:
+                try:
+                    entry = json.loads(line)
+                except ValueError:
+                    continue
+                if entry.get("type") == "custom-title" and entry.get("customTitle"):
+                    title = entry["customTitle"]
+    return title
+
+
+def launch_name(pid=None):
+    """Return the `-n` / `--name` of the nearest `claude` ancestor process (Linux /proc), or ''."""
+    pid = pid or os.getppid()
+    while pid > 1:
+        try:
+            with open(f"/proc/{pid}/cmdline", "rb") as f:
+                argv = [a.decode(errors="replace") for a in f.read().split(b"\0") if a]
+            with open(f"/proc/{pid}/stat") as f:
+                pid = int(f.read().rsplit(")", 1)[1].split()[1])
+        except (OSError, ValueError, IndexError):
+            return ""
+        if argv and os.path.basename(argv[0]) == "claude":
+            for i, arg in enumerate(argv[1:-1], 1):
+                if arg in ("-n", "--name"):
+                    return argv[i + 1]
+            return next((a.split("=", 1)[1] for a in argv if a.startswith("--name=")), "")
+    return ""
+
+
+def labels_now(session):
+    """Return {title, labels} of a session from session-labels (`now`), or {}."""
+    root = session_labels_root()
+    script = os.path.join(root, "session_labels.py") if root else ""
+    if not session or not os.path.isfile(script):
+        return {}
+    try:
+        out = subprocess.run([sys.executable, script, "now", "--session", session, "--json"], capture_output=True,
+                             text=True, timeout=NOW_TIMEOUT)
+        found = json.loads(out.stdout) if out.returncode == 0 else {}
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def context_text(client, task_id, cwd, title, settings):
+    """Return the start context of a session on an Odoo task (English, short)."""
+    values = client_values(client, settings)
+    repo, base = repo_dir(values), values.get("branch", "")
+    worktree = task_worktree(task_id, settings)
+    version = f" (version {shown_version(values['version'])})" if "version" in values else ""
+    lines = [f"Odoo task {task_id} of client {client}{version}."]
+    path = task_file(client, task_id, settings)
+    if path:
+        lines.append(f"Task file: {path}.")
+    in_repo = bool(repo) and cwd and (os.path.realpath(cwd) + "/").startswith(repo + "/")
+    if worktree:
+        branch = git_branch(worktree)
+        db = values.get("db") or f"odoo{values.get('version', '').removeprefix('odoo')}_{client}"
+        lines.append(f"Task code: worktree {worktree}" + (f" (branch {branch})" if branch else "")
+                     + " -> work and commit only there" + (f", never in the main repo {repo}" if repo else "") + ".")
+        lines.append(f"Addons path, ports and URL: `odoo-task-db status {db} {task_id}` (your Odoo server: the "
+                     f"'agent' port).")
+    elif in_repo:
+        lines.append(f"WARNING: no worktree for this task, the session is in the main repo {repo}. Never commit on "
+                     f"its default branch: switch to the task branch first (existing, or created from "
+                     f"origin/{base or '<default branch>'}) or ask me.")
+    if base and (worktree or in_repo):
+        lines.append(f"Repo shared between projects: base branch of the client = {base} (not the repo default) -> "
+                     f"PR to it (`gh pr create --base {base}`), merge-base and fixup merges on `origin/{base}`.")
+    if title:
+        lines.append(f'Session name already set: "{title}" -> do not propose /rename unless the activity changes.')
+    return "\n".join(lines)
+
+
+def context(payload, settings=None):
+    """SessionStart: return the hook JSON with the context of an Odoo session on a task, or ''."""
+    settings = conf() if settings is None else settings
+    if not settings or not isinstance(payload, dict):
+        return ""
+    cwd = payload.get("cwd") or ""
+    title = transcript_title(payload.get("transcript_path") or "") or launch_name()
+    client, task_id = find_task(cwd, title, settings)
+    if not task_id:
+        now = labels_now(payload.get("session_id") or "")
+        labels = now.get("labels") or {}
+        client = client_of(labels.get("project"), settings) if isinstance(labels, dict) else None
+        task = labels.get("task") or "" if client else ""
+        prefix = project_key(client, settings) + "/" if client else ""
+        task_id = task[len(prefix):] if prefix and task.startswith(prefix) else ""
+        task_id = task_id if task_id.isdigit() else ""
+        title = title or now.get("title") or ""
+    if not (client and task_id):
+        return ""
+    return json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart",
+                                              "additionalContext": context_text(client, task_id, cwd, title, settings)}})
 
 
 def main(argv):
@@ -287,6 +506,15 @@ if __name__ == "__main__":
             print("config-dir: the config dir cannot be used (see the warning above)", file=sys.stderr)
             sys.exit(1)
         print(folder)
+        sys.exit(0)
+    if sys.argv[1:2] == ["context"]:  # never fails: the session must start anyway
+        try:
+            text = context(json.loads(sys.stdin.read() or "{}"))
+        except Exception as exc:  # noqa: BLE001
+            print(f"session-labels-odoo context: {type(exc).__name__}: {exc}", file=sys.stderr)
+            text = ""
+        if text:
+            print(text)
         sys.exit(0)
     try:
         result = main(sys.argv[1:])

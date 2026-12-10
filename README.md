@@ -45,7 +45,7 @@ To make Claude work this way: [CLAUDE.md snippet](#claudemd-snippet).
 | the cost of my sessions and tasks (€ API, % of the weekly quota, € of subscription), reports | [collect-usage](collect-usage/README.md) | cost of the session / task, per phase, main conversation / agents | session-labels, task-status | CLI `collect-usage` |
 | not to lose the bases above (uninstall, new machine) | [plugin-backup](plugin-backup/README.md) | - | - | CLI `plugin-backup` |
 | the GitHub repo and PR of the session | [github-link](github-link/README.md) | rows `Repo`, `Branch` (links), `PR` (link, state in color); with task-status, the review phases follow it | the `gh` program | - |
-| Odoo PS sessions recognized by their name or folder: client, task, version, branch, odoo.com link | [session-labels-odoo](session-labels-odoo/README.md) | rows of the task: odoo.com link, version, flow, branch | session-labels | - |
+| Odoo PS sessions: task of a worktree, client vars (version, branch), context at session start, odoo.com link | [session-labels-odoo](session-labels-odoo/README.md) | rows of the task: odoo.com link, version, flow, branch | session-labels | - |
 | the phases of an Odoo PS client task | [task-status-odoo-ps](task-status-odoo-ps/README.md) | PS phases | task-status | - |
 | to be called MGR (then: the link to the local Odoo instance of the session, through MGR's own helper scripts) | [session-labels-odoo-mgr](session-labels-odoo-mgr/README.md) | local URL | session-labels-odoo | - |
 
@@ -185,7 +185,7 @@ To make Claude follow the method, add to your `CLAUDE.md` (adapt the path):
 | side-panel | any; `project`, `task`, `file`, `activity` shown by default, `subject`, `phase`, `pass` hidden | options `showLabel<Key>`; `task` / `file` never shown while a `head` section exists |
 | collect-usage | `project`, `task`, `file`, `phase`, `pass` | reports by project level (`collect-usage [PROJECT]`), `--by item,project,task,file,phase,model,agent,day,week,month`, `--project` |
 | task-status | `task`, `file` | task of a session (also answers `task`, `file`, `project`, `phase`, `pass` as a resolver) |
-| session-labels-odoo | `project`, `task` | `{client, taskId, ...}` state (plus `flow` read from `{task-status, pane}`); answers `project`, `task`, `activity`, `subject`, `file` |
+| session-labels-odoo | `project`, `task` | `{client, taskId, ...}` state (plus `flow` read from `{task-status, pane}`); answers `area`, `project`, `task`, `file` for a cwd in a task worktree |
 | session-labels | `file`, origin `manual` | resolvers run again while `file` is missing; a manual label is never replaced by a resolver |
 
 ## Data and settings
@@ -196,7 +196,7 @@ To make Claude follow the method, add to your `CLAUDE.md` (adapt the path):
 - the old `~/.local/state/<plugin>` and `~/.config/<plugin>` are moved there on first access
 - `claude plugin uninstall` deletes the data dir unless `--keep-data`: use plugin-backup
 - print a settings dir: `session-labels config-dir`, `task-status config-dir`, `collect-usage config-dir`; session-labels-odoo has no shim: `python3 <plugin>/odoo_labels.py config-dir`
-- files you write (all optional except the Odoo one): `session-labels`: `resolvers.conf`, `names.conf`; `session-labels-odoo`: `odoo.conf` (no file: inactive); `task-status`: `keys.conf`, `profiles/`; `collect-usage`: `prices.yaml`
+- files you write (all optional except the Odoo one): `session-labels`: `resolvers.conf`, `layout.conf`; `session-labels-odoo`: `odoo.conf` (no file: inactive); `task-status`: `keys.conf`, `profiles/`; `collect-usage`: `prices.yaml`
 
 ## Options
 

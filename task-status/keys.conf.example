@@ -1,9 +1,12 @@
-# Keys of the task files (task-status), first matching line wins. Copy to the config dir (`task-status config-dir`) as keys.conf and adapt.
+# keys.conf of task-status: copy to the config dir (`task-status config-dir`) as keys.conf and adapt.
+#   profile <key glob> <profile>             profile of a new task (else default)
+# Keys of the task files: the work items of the session-labels layout (`session-labels key-of`, its layout.conf).
+# The file lines below give the key of a path outside that layout, or of any path when session-labels is missing;
+# first matching line wins.
 #   file <pattern> <key template> [closed] [track]
 #       pattern: ~ allowed, {path} = one or more folders/name, {id} = digits, other {name} = part of one path segment
 #       closed: the tasks of these files are closed at migration
 #       track: a file written by Claude (hook PostToolUse) without task creates its task
-#   profile <key glob> <profile>             profile of a new task (else default)
 file ~/work/clients/{client}/tasks/archive/{id}-{rest}.md  work/{client}/{id}  closed
 file ~/work/clients/{client}/tasks/{id}-{rest}.md          work/{client}/{id}  track
 file ~/notes/projects/plan-{path}.md                       projects/{path}  track

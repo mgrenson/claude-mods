@@ -47,8 +47,8 @@ github:
   review: review
   release: release
 fields: [flow, waiting, next, pr]
-# next action written when the last phase is done ({client}: from the task key, keys.conf)
-done_next: cl clean {client} (archives the notes, drops the DB and the worktree of the task)
+# next action written when the last phase is done ({project}: project of the task key <space>/<project>/<item>)
+done_next: cl clean {project} (archives the notes, drops the DB and the worktree of the task)
 notes:
   - "flow: branch (the dev branch goes to staging: pr -> uat ∥ review -> release) or staging (PR merged on the only staging for the validation: pr -> review -> release -> uat; each fix = new branch + new PR, implementation to release replayed); default: UAT_FLOW of the client CLAUDE.md, else ask me when entering the PR phase"
   - "pr: <org>/<repo>#<n> of the open PR; a new PR replaces the previous one; back before pr with a merged / closed PR (or release done) -> field emptied by task-status; pr / review / release states come from GitHub (written by task-status from github-link, origin github)"

@@ -356,53 +356,59 @@ class TestResolve(Base):
 class TestSessionName(Base):
     def setUp(self):
         super().setUp()
-        self.perso, self.shared = f"{self.dir}/perso", f"{self.dir}/shared"
-        write(f"{self.dir}/conf/names.conf", f"perso perso {self.perso}\noutils shared {self.shared}\n")
-        self.plan = write(f"{self.shared}/plan-composants-usage.md", "---\ntask: shared/composants-usage\n---\n")
-        write(f"{self.shared}/plan-collect-usage.md", "# usage par tâche et nettoyage\n")
-        self.cpl = write(f"{self.perso}/home-assistant/infra/reseau-cpl.md", "# Réseau CPL buanderie\n")
-        write(f"{self.perso}/home-assistant/infra/cpl.md", "# CPL\n")
-        write(f"{self.perso}/home-assistant/archives/old.md", "")
-        self.chauffage = write(f"{self.perso}/home-assistant/chantiers/chauffage.md", "")
+        self.work, self.home = f"{self.dir}/work", f"{self.dir}/home"
+        write(f"{self.dir}/conf/layout.conf", f"items tasks\nproject work {self.work}/*\nproject home {self.home}/*\n"
+              f"attach home/site {self.dir}/src/site\nitem work [0-9]+\n")
+        os.makedirs(f"{self.dir}/src/site")
+        self.acme = f"{self.work}/acme/tasks"
+        self.report = write(f"{self.acme}/1234-report.md", "# Monthly report\n")
+        self.closed = write(f"{self.acme}/archive/99-old.md", "")
+        self.cpl = write(f"{self.home}/site/tasks/infra/reseau-cpl.md", "# Réseau CPL buanderie\n")
+        write(f"{self.home}/site/tasks/infra/cpl.md", "# CPL\n")
+        self.heating = write(f"{self.home}/site/tasks/heating.md", "")
 
     def resolve(self, title, cwd="/home", read=()):
         transcript = write(f"{self.dir}/t.jsonl", "\n".join(json.dumps({"input": p}) for p in read))
         return session_name.resolve({"title": title, "cwd": cwd, "transcript": transcript}).get("labels")
 
-    def test_exact_name(self):
-        self.assertEqual(self.resolve("outils : composants usage"),
-                         {"project": "shared", "subject": "composants usage", "file": self.plan})
-        self.assertEqual(self.resolve("perso : home assistant - reseau cpl"),
-                         {"project": "perso/home-assistant/infra", "subject": "reseau cpl", "file": self.cpl})
+    def test_name_with_item(self):
+        self.assertEqual(self.resolve("[1234] acme : analysis - monthly report - draft"),
+                         {"area": "work", "project": "work/acme", "task": "work/acme/1234", "phase": "analysis",
+                          "subject": "monthly report - draft", "file": self.report})
+        self.assertEqual(self.resolve("[99] acme : review pull/7 - old"),
+                         {"area": "work", "project": "work/acme", "task": "work/acme/99", "phase": "review pull/7",
+                          "subject": "old", "file": self.closed})  # archived item
+        self.assertEqual(self.resolve("[reseau-cpl] site : network")["file"], self.cpl)  # category folder
+        # item without a file yet: the task all the same
+        self.assertEqual(self.resolve("[5] acme : implementation - new"),
+                         {"area": "work", "project": "work/acme", "task": "work/acme/5", "phase": "implementation",
+                          "subject": "new"})
 
-    def test_fuzzy_only_if_read(self):
-        # the false bindings of step 1: words in common, never read by the session
-        self.assertEqual(self.resolve("outils : cl clean - archivage des notes de tâche"),
-                         {"project": "shared/cl-clean", "subject": "archivage des notes de tâche"})
-        self.assertEqual(self.resolve("outils : usage nettoyage"), {"project": "shared", "subject": "usage nettoyage"})
-        found = self.resolve("outils : usage nettoyage", read=[f"{self.shared}/plan-collect-usage.md"])
-        self.assertEqual(found["file"], f"{self.shared}/plan-collect-usage.md")
-        # relative to the cwd: best match among the files read only
-        found = self.resolve("perso : home assistant - cpl buanderie", cwd=f"{self.perso}/home-assistant",
-                             read=["infra/reseau-cpl.md"])
-        self.assertEqual(found["file"], self.cpl)
+    def test_name_without_item(self):
+        self.assertEqual(self.resolve("site : analysis - cpl buanderie"),
+                         {"area": "home", "project": "home/site", "subject": "analysis - cpl buanderie"})
+        # file: the closest item file among the ones read, and its task
+        found = self.resolve("site : cpl buanderie", cwd=f"{self.home}/site", read=["tasks/infra/reseau-cpl.md"])
+        self.assertEqual((found["file"], found["task"]), (self.cpl, "home/site/reseau-cpl"))
         home = os.path.expanduser("~")
         if self.cpl.startswith(home + os.sep):  # ~ form
-            found = self.resolve("perso : home assistant - cpl buanderie", read=["~" + self.cpl[len(home):]])
+            found = self.resolve("site : cpl buanderie", read=["~" + self.cpl[len(home):]])
             self.assertEqual(found["file"], self.cpl)
 
     def test_without_name(self):
-        ha = f"{self.perso}/home-assistant"
-        self.assertEqual(self.resolve("", cwd=ha), {"project": "perso/home-assistant"})
-        self.assertEqual(self.resolve("", cwd=ha, read=["chantiers/chauffage.md"]),
-                         {"project": "perso/home-assistant/chantiers", "file": self.chauffage})
-        self.assertEqual(self.resolve("", cwd=self.shared), {"project": "shared"})
-        self.assertEqual(self.resolve("bozar : x"), None)
-        # name of another root than the cwd's: ignored, the cwd gives the project
-        self.assertEqual(self.resolve("outils : x", cwd=ha), {"project": "perso/home-assistant"})
-        # several files read in the folder: none is the file
-        self.assertEqual(self.resolve("", cwd=ha, read=["chantiers/chauffage.md", "infra/cpl.md"]),
-                         {"project": "perso/home-assistant"})
+        site = f"{self.home}/site"
+        self.assertEqual(self.resolve("", cwd=site), {"area": "home", "project": "home/site"})
+        self.assertEqual(self.resolve("", cwd=site, read=["tasks/heating.md"]),
+                         {"area": "home", "project": "home/site", "task": "home/site/heating", "file": self.heating})
+        # several item files read: none is the file
+        self.assertEqual(self.resolve("", cwd=site, read=["tasks/heating.md", "tasks/infra/cpl.md"]),
+                         {"area": "home", "project": "home/site"})
+        # attached folder, unknown project, no layout
+        self.assertEqual(self.resolve("x", cwd=f"{self.dir}/src/site"), {"area": "home", "project": "home/site"})
+        self.assertEqual(self.resolve("unknown : x"), None)
+        self.assertEqual(self.resolve("unknown : x", cwd=f"{self.work}/acme"), {"area": "work", "project": "work/acme"})
+        os.remove(f"{self.dir}/conf/layout.conf")
+        self.assertEqual(self.resolve("[1234] acme : x", cwd=f"{self.work}/acme"), None)
 
 
 if __name__ == "__main__":

@@ -25,7 +25,7 @@ class Base(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.env = dict(os.environ)
         os.environ["SESSION_LABELS_DIR"] = self.tmp.name
-        os.environ["SESSION_LABELS_CONFIG"] = self.tmp.name  # no resolvers.conf nor names.conf
+        os.environ["SESSION_LABELS_CONFIG"] = self.tmp.name  # no resolvers.conf nor layout.conf
         os.environ.pop("CLAUDE_CODE_SESSION_ID", None)
         self.conn = sc.connect()
 

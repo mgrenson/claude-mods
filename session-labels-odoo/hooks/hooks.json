@@ -1,6 +1,19 @@
 {
-  "description": "$.state odoo (client, task, version, worktree, branch, links) read from the labels of session-labels; meta and link of the task in side-panel; worktree followed by github-link, when they are there",
+  "description": "At session start: context of an Odoo task session (worktree, branch, DB, base branch, session name). Module: $.state odoo (client, task, version, worktree, branch, links) read from the labels of session-labels; meta and link of the task in side-panel; worktree followed by github-link, when they are there",
   "modules": [
     "./register.ts"
-  ]
+  ],
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/odoo_labels.py\" context || true",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  }
 }

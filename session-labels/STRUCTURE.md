@@ -7,15 +7,17 @@ Internals, for changing the code (usage: `README.md`). Python 3 standard library
 | file | role |
 |---|---|
 | `session_labels.py` | base, labels per time range, `observe` (hook), resolvers, backfill of old sessions, export / import (TSV), CLI, `link` (shim) |
-| `resolvers/session_name.py` | built-in resolver `session-name`: labels from the session name and the cwd (`names.conf`), no call to task-status |
+| `layout.py` | the layout (`layout.conf`): spaces, projects, work items, session names, keys of paths; API for other tools (README "Layout") |
+| `resolvers/session_name.py` | built-in resolver `session-name`: labels from the session name and the cwd (through `layout.py`), no call to task-status |
 | `hooks/hooks.json` | hooks `SessionStart` / `UserPromptSubmit` (async, timeout 60 s > lock wait 30 s + resolvers) -> `session_labels.py observe --hook` |
 | `hooks/register.ts` | module: publishes `$.state` `{session-labels, now}`, API `$.sessionLabels` (`resolvers`, `cli`), `$.pluginBackup.register` at `session.start` (not awaited, errors swallowed) |
 | `types/index.d.ts` | contract `SessionLabelsNow`, declared in `PluginState` |
 | `plugin_data.py` | data / config dir of the plugin (identical copy in each plugin: keep them in sync) |
-| `names.conf.example`, `resolvers.conf.example` | examples of the two files of the config dir |
+| `layout.conf.example`, `resolvers.conf.example` | examples of the two files of the config dir |
 | `bin/session-labels` | CLI wrapper (`session-labels link` writes a shim into `~/.local/bin`) |
 | `tests/test_session_labels.py` | labels, observe, CLI, export / import |
 | `tests/test_resolvers.py` | resolvers, `session-name`, backfill |
+| `tests/test_layout.py` | layout conf, session names, `key_of`, folders of keys, CLI `key-of` |
 | `tests/test_plugin_data.py` | data / config dir, move of the old folders |
 | `tests/now.test.ts` | module |
 
@@ -58,11 +60,11 @@ Time ranges of `labels`:
   the view `labels_v1`
 - `origin`: `manual` (`MANUAL`, CLI default), resolver name (e.g. `task-status`, `odoo_labels`), `migrated`; `set_labels` with another
   origin skips a key that has a manual label valid at `ts` or starting after it; equal values are not rewritten
-- usual keys: `project`, `task`, `file`, `phase`, `pass`, `subject`, `activity` (README "Vocabulary")
+- usual keys: `area`, `project`, `task`, `file`, `phase`, `pass`, `subject`, `activity` (README "Vocabulary")
 
 Env overrides used by the tests: `SESSION_LABELS_DIR` (base), `SESSION_LABELS_CONFIG` (`resolvers.conf`,
-`names.conf`; default `<data>/config/`, the old `$XDG_CONFIG_HOME/session-labels` (else `~/.config/session-labels`) moved there on
-first use, and used as it is where the plugin is not installed and `CLAUDE_PLUGIN_DATA` is unset; `session_name.config_dir()`:
+`layout.conf`; default `<data>/config/`, the old `$XDG_CONFIG_HOME/session-labels` (else `~/.config/session-labels`) moved there on
+first use, and used as it is where the plugin is not installed and `CLAUDE_PLUGIN_DATA` is unset; `layout.config_dir()`:
 never raises, on an unusable dir one warning and `os.devnull` = no config file), `CLAUDE_CONFIG_DIR` (transcripts for backfill,
 `installed_plugins.json`), `CLAUDE_CODE_SESSION_ID` (default session of the CLI), `SESSION_LABELS_LINK_DIR` (`link`).
 
@@ -115,7 +117,7 @@ collect-usage, which therefore imports as is), `titles`, `sessions` (without `pi
 
 - `$.state` `{session-labels, now}` = `SessionLabelsNow` `{title, labels, error?}` (`types/index.d.ts`), read with
   `$.state.get` and followed by a `state.set` hook by task-status, collect-usage, side-panel, session-labels-odoo
-- CLI `session-labels`: `get`, `set`, `unset`, `list`, `now`, `resolve`, `resolvers`, `relabel`, `observe`, `link`, `export`, `import`, `db`, `config-dir`
+- CLI `session-labels`: `get`, `set`, `unset`, `list`, `now`, `resolve`, `resolvers`, `relabel`, `observe`, `link`, `export`, `import`, `db`, `config-dir`, `key-of` (no base: the layout only)
 - SQL: the view `labels_v1` (contract, README "Contract for readers"), read by collect-usage (base attached
   read-only as `ctx`) and task-status (read-only connection); and `sessions_v1` (title and cwd of collect-usage `--unassigned`); readers never read the tables
 - reads from others: none (`session-name` no longer calls task-status: the task `project` comes from its resolver)
@@ -137,10 +139,13 @@ From the plugin folder: `python3 -m unittest discover -s tests` and `claude plug
   export / import (format, escaping, `~`, round trip into an empty base, idempotent import, never overwrites, dry
   run, write only on change, export without DIR is a usage error, `labels.tsv` of collect-usage,
   CRLF)
+- `test_layout.py`: name grammar (phase / subject split, round trip with `format_name`), defaults, projects
+  (`<dir>/*`, fixed, wrong space, hidden, excluded), `key_of` (item, category, archive, not an item, attached, outside),
+  folders of keys, `item_file` (open first), CLI `key-of` (text, `--json`, exit 1 outside)
 - `test_plugin_data.py`: data dir order (installed id, `CLAUDE_PLUGIN_DATA`, legacy), move of the old dirs, config dir
 - `test_resolvers.py`: `resolvers.conf`, priority and origins, manual kept, failed resolver keeps its labels, side by
-  side with a timeout, observe triggers, `session-name` (exact
-  name, fuzzy only if read, no name: the only file read), backfill (dated
+  side with a timeout, observe triggers, `session-name` (name with an item: open / archived / category file, no file
+  yet; without an item: fuzzy only if read; no name: cwd, attached folder, the only file read; no layout), backfill (dated
   titles, preview then apply, disagreements, `--all`, CLI)
 - `now.test.ts`: `$.state` written once for three reads, unknown session -> empty labels without error, read again
   for the new session after `session.load` (hook called directly: a test cannot answer `session.load`), registration to plugin-backup
