@@ -129,3 +129,33 @@ test('github-link watches the worktree of the task, else the repo of the client;
     { source: 'session-labels-odoo', dir: '/wt/psbe-acme-1' },
   ])
 })
+
+test('a swapped conversation (session.load): sections and watch given again, not on a skipped load', async () => {
+  const hooks: Record<string, (...args: never[]) => Promise<unknown>> = {}
+  register(((name: string, fn: never) => void (hooks[name] = fn)) as never, {} as never)
+  const watches: unknown[] = []
+  const pushed: unknown[] = []
+  const $ = {
+    plugin: { root: '/p' },
+    sessionLabels: { resolvers: async () => {} },
+    state: {
+      get: async (one: { key: string }) => ({ value: one.key === 'now' ? { labels: { project: 'odoo/acme', task: 'odoo/acme/4321' } } : undefined }),
+      set: async () => ({}),
+    },
+    process: { run: async () => ({ exitCode: 0, stdout: JSON.stringify(TASK), stderr: '' }) },
+    githubLink: { watch: async (args: unknown) => void watches.push(args) },
+    panel: { section: async (one: unknown) => void pushed.push(one), remove: async () => {} },
+  }
+  const fire = async (name: string, result: object = {}) => {
+    await hooks[name]!($ as never, {} as never, (async () => result) as never)
+    await settled()
+  }
+  await fire('turn.complete')
+  await fire('turn.complete')
+  expect([pushed.length, watches.length]).toEqual([1, 1])
+  await fire('session.load', { skip: true })
+  expect([pushed.length, watches.length]).toEqual([1, 1])
+  await fire('session.load')
+  expect([pushed.length, watches.length]).toEqual([2, 2])
+  expect(watches[1]).toEqual({ source: 'session-labels-odoo', dir: '/wt/acme-4321' })
+})

@@ -149,6 +149,18 @@ export const register: Register = on => {
     return started
   })
 
+  // /clear, /resume, /branch, a rewind: another session id, its own panel sections and github-link watches -> the
+  // caches of this load were for the session left: sections and watch given again.
+  on('session.load', async ($, e, next) => {
+    const loaded = await next(e)
+    if (!loaded.skip) {
+      pushedJson = ''
+      watched = undefined
+      void refresh($)
+    }
+    return loaded
+  })
+
   // The branch of the worktree may change during a turn.
   on('turn.complete', async ($, e, next) => {
     const done = await next(e)

@@ -1,6 +1,6 @@
 {
   "name": "session-labels-odoo",
-  "version": "0.6.3",
+  "version": "0.6.4",
   "description": "Odoo sessions: task of a worktree (resolver of session-labels), start context (worktree, branch, DB, base branch), client, task, version, branch and odoo.com link published in $.state and shown in side-panel",
   "dependencies": [
     "session-labels"
