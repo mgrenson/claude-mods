@@ -283,6 +283,19 @@ export const register: Register = on => {
     return started
   })
 
+  // /clear, /resume, /branch, a rewind: another session id, its own panel sections and state -> the caches of this
+  // load were for the session left: read again (gh too) and drawn again.
+  on('session.load', async ($, e, next) => {
+    const loaded = await next(e)
+    if (!loaded.skip) {
+      pushedJson = ''
+      lastRead = { target: '', at: 0 }
+      redraw = () => repush($)
+      void refresh($, true)
+    }
+    return loaded
+  })
+
   on('turn.complete', async ($, e, next) => {
     const done = await next(e)
     redraw = () => repush($)

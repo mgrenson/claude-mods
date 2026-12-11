@@ -205,3 +205,40 @@ test('a cwd without a GitHub origin: the repo given by a plugin is published, wi
   expect(state.get('github-link/pr') ?? null).toBeNull()
   expect(argvs.some(argv => argv[0] === 'gh')).toBe(false)
 })
+
+test('a swapped conversation (session.load): read again (gh too) and drawn again, not on a skipped load', async () => {
+  const hooks: Record<string, (...args: never[]) => Promise<unknown>> = {}
+  register(((name: string, fn: never) => void (hooks[name] = fn)) as never, {} as never)
+  const state = new Map<string, unknown>()
+  const drawn: unknown[] = []
+  const argvs: string[][] = []
+  const run = async (argv: string[]) => {
+    argvs.push(argv)
+    if (argv[0] === 'gh') return { exitCode: 0, stdout: JSON.stringify([LISTED]) }
+    if (argv.includes('remote')) return { exitCode: 0, stdout: 'git@github.com:odoo-ps/acme.git\n' }
+    if (argv.includes('branch')) return { exitCode: 0, stdout: '18.0-fix\n' }
+    return { exitCode: 0, stdout: 'abc\n' }
+  }
+  const $ = {
+    state: {
+      get: async (one: { plugin: string; key: string }) => ({ value: state.get(`${one.plugin}/${one.key}`) }),
+      set: async (one: { plugin: string; key: string }, value: unknown) => void state.set(`${one.plugin}/${one.key}`, value),
+    },
+    process: { run },
+    session: { cwd: async () => '/repo' },
+    clock: { now: async () => 1_000_000, every: () => {} },
+    panel: { section: async (one: unknown) => void drawn.push(one), remove: async () => {} },
+  }
+  const gh = () => argvs.filter(argv => argv[0] === 'gh').length
+  const fire = async (name: string, result: object = {}) => {
+    await hooks[name]!($ as never, {} as never, (async () => result) as never)
+    await settled()
+  }
+  await fire('turn.complete')
+  await fire('turn.complete')
+  expect([drawn.length, gh()]).toEqual([1, 1])
+  await fire('session.load', { skip: true })
+  expect([drawn.length, gh()]).toEqual([1, 1])
+  await fire('session.load')
+  expect([drawn.length, gh()]).toEqual([2, 2])
+})
