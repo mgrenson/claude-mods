@@ -51,7 +51,7 @@ task-status is written; skipped and tried again while the base or its view is mi
 too. A session without binding (/clear: new id, same title) copies, once and from its start, the binding (even none)
 of the most recent other session of the same `sessions_v1` title that has one (`inherit_binding`). Not exported (session data).
 
-Flow of a task (`flow_steps`): `flows.<field flow>` of the profile, else `phases`; steps = [[phase]], a nested list =
+Flow of a task (`flow_steps`): `flows.<field flow>` of the profile (empty: the first of `flows`), else `phases`; steps = [[phase]], a nested list =
 one step of parallel phases; `order_of` flattens it (phases left out at the end). `apply_set` adds `cascade()`
 (written with origin `task-status`, after the given values, which win): active / done -> todo / active phases of earlier
 steps done; done with no active phase after -> todo / ko phases of the first unfinished step from its own on active; then

@@ -513,6 +513,23 @@ class TestCascade(Base):
         self.set(self.K, "uat=done")
         self.assertEqual(self.phases()["release"], "active")
 
+    def test_no_flow_is_the_first_flow(self):
+        self.new(self.K, "odoo-ps")  # no flow field: flow branch (and none written)
+        self.set(self.K, "pr=done")
+        phases = self.phases()
+        self.assertEqual((phases["uat"], phases["review"], phases["release"]), ("active", "active", "todo"))
+        self.set(self.K, "review=done")  # uat still active: release not active
+        self.assertEqual((self.phases()["uat"], self.phases()["release"]), ("active", "todo"))
+        self.assertNotIn("flow", ts.state(self.conn, self.K)["fields"])
+
+    def test_no_flow_without_flows_or_unknown_flow(self):
+        profile = {"phases": [{"key": k} for k in "abc"]}
+        self.assertEqual(ts.flow_steps(profile, ""), [["a"], ["b"], ["c"]])  # no flows: profile order
+        profile["flows"] = {"f": ["c", "a"], "g": ["b"]}
+        self.assertEqual(ts.flow_steps(profile, ""), [["c"], ["a"]])
+        self.assertEqual(ts.order_of(profile, ""), ["c", "a", "b"])
+        self.assertEqual(ts.flow_steps(profile, "nope"), [["a"], ["b"], ["c"]])  # unknown flow: profile order
+
     def test_pr_done_activates_the_group(self):
         self.branch()
         self.set(self.K, "local-validation=active")
@@ -660,7 +677,7 @@ class TestGithub(Base):
         return ts.state(self.conn, "odoo/acme/4321")
 
     def test_open_approved_merged(self):
-        self.assertEqual(self.github(), "changed: pr uat pr")  # phase pr done -> next one (no flow: uat) active, field pr
+        self.assertEqual(self.github(), "changed: pr uat review pr")  # pr done -> uat, review active (no flow: first of the profile), field pr
         st = self.st()
         self.assertEqual((st["phases"]["pr"], st["fields"]["pr"]), ("done", "odoo-ps/acme#12"))
         self.assertEqual(self.github(), "unchanged")  # same PR state: nothing to apply
@@ -677,6 +694,12 @@ class TestGithub(Base):
         origins = {r[0] for r in self.conn.execute("SELECT origin FROM events WHERE name LIKE 'phase:%' AND "
                                                     "session = '' AND value = 'ko'")}
         self.assertEqual(origins, {"github"})
+
+    def test_review_from_github_keeps_uat_active(self):
+        self.github()
+        self.assertEqual(self.github(reviewDecision="APPROVED"), "changed: review")  # sibling uat never closed
+        st = self.st()["phases"]
+        self.assertEqual((st["uat"], st["review"], st["release"]), ("active", "done", "todo"))
 
     def test_new_pr_replaces_the_field(self):
         self.github()

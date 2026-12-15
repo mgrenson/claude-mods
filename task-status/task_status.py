@@ -398,16 +398,18 @@ def resolve_phase(profile, name):
 
 
 def flow_steps(profile, flow):
-    """Return the steps of a flow of the profile (else of the profile order): [[phase key]], a group of parallel
-    phases (nested list in `flows`) being one step; phases of the profile only, the ones left out of the flow too."""
+    """Return the steps of a flow of the profile: [[phase key]], a group of parallel phases (nested list in `flows`)
+    being one step; phases of the profile only, the ones left out of the flow too. An empty flow -> the first flow of
+    the profile; no `flows` or an unknown flow -> the order of `phases`."""
     keys = [p["key"] for p in profile["phases"]]
-    steps = [step if isinstance(step, list) else [step] for step in (profile.get("flows") or {}).get(flow) or keys]
+    flows = profile.get("flows") or {}
+    steps = [step if isinstance(step, list) else [step] for step in (flows.get(flow or next(iter(flows), "")) or keys)]
     return [s for s in ([k for k in step if k in keys] for step in steps) if s]
 
 
 def order_of(profile, flow):
-    """Return the phase keys in the order of a flow of the profile (else the profile order), then the ones the flow
-    leaves out."""
+    """Return the phase keys in the order of a flow of the profile (`flow_steps`), then the ones the flow leaves
+    out."""
     order = [k for step in flow_steps(profile, flow) for k in step]
     return order + [p["key"] for p in profile["phases"] if p["key"] not in order]
 
