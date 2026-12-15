@@ -339,6 +339,16 @@ class TaskId(unittest.TestCase):
 
 
 class Main(unittest.TestCase):
+    def test_default_folder(self):
+        """No --dir: <TASK_PASTE_DIR or /tmp/task-paste-<uid>>/<id>/, created private."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "root"
+            with unittest.mock.patch.dict(os.environ, {"TASK_PASTE_DIR": str(root)}):
+                self.assertEqual(tp.work_root(), root)
+                self.assertEqual(root.stat().st_mode & 0o777, 0o700)
+        with unittest.mock.patch.dict(os.environ, {"TASK_PASTE_DIR": ""}):
+            self.assertEqual(tp.work_root(), Path(f"/tmp/task-paste-{os.getuid()}"))
+
     def test_no_task_id(self):
         self.assertEqual(tp.main(["--html", str(FIXTURE)]), 1)
 

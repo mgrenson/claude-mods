@@ -554,11 +554,18 @@ def update_description(md_path: Path, diagrams: list[dict]):
     md_path.write_text(f"{body.rstrip()}\n\n{DIAGRAMS_TITLE}\n\n{section}\n", encoding="utf-8")
 
 
+def work_root() -> Path:
+    """Folder of the pasted tasks: $TASK_PASTE_DIR, else /tmp/task-paste-<uid> (private: client data, gone at reboot)."""
+    root = Path(os.environ.get("TASK_PASTE_DIR") or f"/tmp/task-paste-{os.getuid()}")
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return root
+
+
 def find_description(args) -> Path | None:
-    """description.md of --dir / --task, else the most recent one under tasks/resources/ with a diagram to copy."""
+    """description.md of --dir / --task, else the most recent one of work_root() with a diagram to export."""
     if args.dir or args.task:
-        return (args.dir or Path("tasks/resources") / args.task) / "description.md"
-    candidates = [md for md in Path("tasks/resources").glob("*/description.md")
+        return (args.dir or work_root() / args.task) / "description.md"
+    candidates = [md for md in work_root().glob("*/description.md")
                   if "à exporter]" in md.read_text(encoding="utf-8", errors="replace")]
     return max(candidates, key=lambda md: md.stat().st_mtime, default=None)
 
@@ -707,7 +714,7 @@ def main(argv: list[str] | None = None) -> int:
         description="Description d'une tâche odoo.com copiée dans le navigateur -> description.md + images",
     )
     parser.add_argument("--task", help="id de la tâche (sinon tiré de l'URL de la page copiée)")
-    parser.add_argument("--dir", type=Path, help="dossier de sortie (défaut : tasks/resources/<id>/)")
+    parser.add_argument("--dir", type=Path, help="dossier de sortie (défaut : /tmp/task-paste-<uid>/<id>/, $TASK_PASTE_DIR)")
     parser.add_argument("--html", type=Path, help="lire ce fichier HTML au lieu du presse-papier")
     parser.add_argument("--source-url", help="URL de la page copiée (défaut : celle du presse-papier)")
     parser.add_argument("--excalidraw", nargs="?", const="", metavar="FICHIER.svg",
@@ -737,7 +744,7 @@ def main(argv: list[str] | None = None) -> int:
               file=sys.stderr)
         return 1
 
-    folder = args.dir or Path("tasks/resources") / task_id
+    folder = args.dir or work_root() / task_id
     result = convert(html, folder, source_url, task_id)
 
     print(result["md"])
