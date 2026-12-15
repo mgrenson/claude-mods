@@ -41,7 +41,10 @@ a task renamed or a file moved: `session-labels relabel`; `use` / `new` against 
 CLI (session: --session <id>, else $CLAUDE_CODE_SESSION_ID; task: --task <key or unique part of one>, else the task of
 the session):
   task-status new [<key>] [--profile P] [--title T] [--file F]   registers a task, gives it to the session
-  task-status set <phase>=<state>... [<field>=<value>...] [--origin O]   one call per milestone, one transaction
+  task-status set <phase>=<state>... [<field>=<value>...] [--origin O]   one call per milestone, one transaction;
+                                        the flow adds (origin task-status, given values win): a phase active / done
+                                        -> todo / active phases of earlier steps done; a phase done, none active ->
+                                        todo / ko phases of the first unfinished step from its own on active (github writes too)
   task-status show [--json]              --json: with the profile (profile_def); {} when the session has no task
   task-status pane [--json]              what a pane shows of the task (phases, badges, next...); {} without task
   task-status list [<prefix>] [--open] [--json | --full]   --full: JSON {tasks: [states], profiles: {name: profile}}
@@ -233,7 +236,15 @@ def _scalar(value):
     """Return a YAML scalar as a string, or a list for an inline [a, b]."""
     value = value.strip()
     if value.startswith("[") and value.endswith("]"):
-        return [_scalar(item) for item in value[1:-1].split(",") if item.strip()]
+        items, depth, item = [], 0, ""
+        for char in value[1:-1] + ",":  # split on the commas outside nested [...]
+            depth += {"[": 1, "]": -1}.get(char, 0)
+            if char == "," and not depth:
+                items.append(item)
+                item = ""
+            else:
+                item += char
+        return [_scalar(item) for item in items if item.strip()]
     if len(value) > 1 and value[0] == value[-1] and value[0] in "'\"":
         return value[1:-1]
     return value
@@ -386,11 +397,38 @@ def resolve_phase(profile, name):
     return found.pop() if name and len(found) == 1 else None
 
 
-def order_of(profile, flow):
-    """Return the phase keys in the order of a flow of the profile (else the profile order)."""
+def flow_steps(profile, flow):
+    """Return the steps of a flow of the profile (else of the profile order): [[phase key]], a group of parallel
+    phases (nested list in `flows`) being one step; phases of the profile only, the ones left out of the flow too."""
     keys = [p["key"] for p in profile["phases"]]
-    order = (profile.get("flows") or {}).get(flow) or keys
-    return [k for k in order if k in keys] + [k for k in keys if k not in order]
+    steps = [step if isinstance(step, list) else [step] for step in (profile.get("flows") or {}).get(flow) or keys]
+    return [s for s in ([k for k in step if k in keys] for step in steps) if s]
+
+
+def order_of(profile, flow):
+    """Return the phase keys in the order of a flow of the profile (else the profile order), then the ones the flow
+    leaves out."""
+    order = [k for step in flow_steps(profile, flow) for k in step]
+    return order + [p["key"] for p in profile["phases"] if p["key"] not in order]
+
+
+def cascade(steps, before, phases):
+    """Return {phase: state} the flow adds to a set of phase states (`phases`; its values win over these):
+    - a phase set active or done: the todo / active phases of the earlier steps -> done (never its siblings of a group)
+    - a phase set done and no phase active afterwards: the todo / ko phases of the first step not finished (done /
+      skipped only) from its own step on (its siblings, else the next steps) -> active (a ko phase is redone);
+      nothing when the task is finished."""
+    index = {k: i for i, step in enumerate(steps) for k in step}
+    after, auto = {**before, **phases}, {}
+    reached = [index[k] for k, v in phases.items() if v in ("active", "done") and k in index]
+    for step in steps[:max(reached, default=0)]:
+        auto.update({k: "done" for k in step if k not in phases and after.get(k) in ("todo", "active")})
+    after.update(auto)
+    ended = [index[k] for k, v in phases.items() if v == "done" and k in index]
+    if ended and "active" not in after.values():
+        step = next((s for s in steps[max(ended):] if any(after.get(k) not in ("done", "skipped") for k in s)), [])
+        auto.update({k: "active" for k in step if k not in phases and after.get(k) in ("todo", "ko")})
+    return auto
 
 
 def keys_conf(path=None):
@@ -928,23 +966,32 @@ def stale_pr(conn, key, profile, order, current, phases):
 
 
 def apply_set(conn, key, phases, fields, session="", origin="claude", ts=None):
-    """Write phase states and fields of a task with their events; return the names that changed."""
+    """Write phase states and fields of a task with their events; return the names that changed. The phases the
+    flow changes with them (`cascade`) are written with origin task-status; a set that finishes the task without
+    `next`: next = `done_next` of the profile."""
     ts, current = ts or now(), state(conn, key)
     profile = task_profile(conn, current)
-    before, after = dict(current["phases"]), {**current["phases"], **phases}
-    order = order_of(profile, fields.get("flow", current["fields"].get("flow", "")))
+    flow = fields.get("flow", current["fields"].get("flow", ""))
+    before = dict(current["phases"])
+    auto = cascade(flow_steps(profile, flow), before, phases)
+    after = {**before, **phases, **auto}
+    order = order_of(profile, flow)
+    if "next" not in fields and finished(after) and not finished(before) and done_next(profile, key):
+        fields = {**fields, "next": done_next(profile, key)}
     changed = []
     seen = {r[0][6:] for r in conn.execute("SELECT name FROM events WHERE task = ? AND name LIKE 'phase:%' AND "
                                            "value IN ('active', 'done', 'ko')", (key,))}
-    for phase, value in phases.items():
+    writes = [(k, v, origin) for k, v in phases.items()] + [(k, v, "task-status") for k, v in auto.items()]
+    for phase, value, by in writes:
         if before.get(phase) == value:
             continue
         conn.execute("INSERT OR REPLACE INTO phases VALUES (?, ?, ?)", (key, phase, value))
-        add_event(conn, key, ts, session, f"phase:{phase}", value, origin)
+        add_event(conn, key, ts, session, f"phase:{phase}", value, by)
         if value == "active" and (phase in seen or before.get(phase) in ("done", "ko")):
-            add_event(conn, key, ts, session, f"pass:{phase}", reprise(order, before, after, phase), origin)
+            add_event(conn, key, ts, session, f"pass:{phase}", reprise(order, before, after, phase), by)
         changed.append(phase)
-    if origin != "github" and "pr" not in fields and stale_pr(conn, key, profile, order, current, phases):
+    if origin != "github" and "pr" not in fields and stale_pr(conn, key, profile, order, current,
+                                                              {**phases, **auto}):
         add_event(conn, key, ts, session, "pr-dropped", current["fields"]["pr"], "task-status")
         conn.execute("DELETE FROM fields WHERE task = ? AND name = 'pr'", (key,))
         add_event(conn, key, ts, session, "pr", "", "task-status")
@@ -1142,8 +1189,6 @@ def apply_github(conn, key, pr, session=""):
     fields = {}
     if "pr" in profile_fields(profile) and st["fields"].get("pr") != pr["ref"]:
         fields["pr"] = pr["ref"]
-    if phases and finished({**st["phases"], **phases}) and not finished(st["phases"]) and done_next(profile, key):
-        fields["next"] = done_next(profile, key)
     with transaction(conn):
         changed = apply_set(conn, key, phases, fields, session, "github")
         add_event(conn, key, now(), session, "github", snapshot, "github")
@@ -1522,9 +1567,6 @@ def run(conn, command, positional, options, session, origin, out):
         phases, fields = parse_pairs(profile, positional)
         if not phases and not fields:
             raise ValueError("usage: set <phase>=<state>... [<field>=<value>...]")
-        before = state(conn, key)["phases"]
-        if "next" not in fields and finished({**before, **phases}) and not finished(before) and done_next(profile, key):
-            fields["next"] = done_next(profile, key)  # the task is finished by this set
         with transaction(conn):
             changed = apply_set(conn, key, phases, fields, session, origin)
         if any(name in phases for name in changed):

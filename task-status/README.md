@@ -89,6 +89,11 @@ What it pushes uses the block vocabulary of side-panel ([README](../side-panel/R
   `PATH`), a POSIX sh script that finds the installed plugin at each call (cache in `$XDG_CACHE_HOME/task-status/cli`).
   Replaces a symlink or an earlier shim, any other file only with `--force` ([top README](../README.md#finding-another-plugins-cli))
 
+Phases deduced from the flow (`set`, `/task`, `github`; origin `task-status`, the values given win): a phase set active
+or done -> the `todo` / `active` phases before it done; a phase set done with no phase left active -> the `todo` /
+`ko` phases of the next unfinished step active. Flow: `flows.<field flow>` of the profile, else the order of `phases`; a nested list is
+a group of parallel phases (`[..., pr, [uat, review], release]`): a phase never closes its siblings.
+
 Title: see [Task files](#task-files-optional), else the registered title, else the key. `set` (or `github`) that finishes the task without `next=`: `next` = `done_next` of the profile,
 placeholders filled from the key by the first `keys.conf` template it matches (`odoo/{client}/{id}` -> `{client}`),
 the others left out.

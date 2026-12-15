@@ -457,6 +457,142 @@ class TestPane(Base):
         self.assertEqual(ts.state(self.conn, "odoo/acme/4321")["fields"]["next"], "clean acme 4321")
 
 
+class TestCascade(Base):
+    """Phases changed by the flow with a set: earlier todo phases closed, next step activated (origin task-status)."""
+    K = "odoo/acme/4321"
+
+    def phases(self, key=None):
+        return ts.state(self.conn, key or self.K)["phases"]
+
+    def origins(self, key=None):
+        return {r[0][6:]: r[1] for r in self.conn.execute(
+            "SELECT name, origin FROM events WHERE task = ? AND name LIKE 'phase:%' ORDER BY ts, rowid", (key or self.K,))}
+
+    def branch(self):
+        self.new(self.K, "odoo-ps")
+        self.set(self.K, "flow=branch")
+
+    def test_parse_nested_flow(self):
+        self.assertEqual(ts.parse_yaml("flows:\n  f: [a, [b, c], d]\n"), {"flows": {"f": ["a", ["b", "c"], "d"]}})
+        profile = {"phases": [{"key": k} for k in "abcdx"], "flows": {"f": ["a", ["b", "c"], "d", "gone"]}}
+        self.assertEqual(ts.flow_steps(profile, "f"), [["a"], ["b", "c"], ["d"]])
+        self.assertEqual(ts.order_of(profile, "f"), ["a", "b", "c", "d", "x"])  # left out of the flow: at the end
+        self.assertEqual(ts.flow_steps(profile, "other"), [[k] for k in "abcdx"])  # no such flow: profile order
+
+    def test_active_closes_earlier_todo_and_active(self):
+        self.new("shared/x")
+        self.set("shared/x", "analysis=skip")
+        self.assertEqual(self.set("shared/x", "implementation=active"), ["implementation", "brainstorming"])
+        self.assertEqual(self.phases("shared/x"), {"brainstorming": "done", "analysis": "skipped",
+                                                    "implementation": "active", "validation": "todo"})
+        origins = self.origins("shared/x")
+        self.assertEqual((origins["brainstorming"], origins["implementation"]), ("task-status", "claude"))
+        self.set("shared/x", "validation=active")  # implementation left active: closed too
+        self.assertEqual(self.phases("shared/x")["implementation"], "done")
+        self.assertEqual(self.origins("shared/x")["implementation"], "task-status")
+
+    def test_done_activates_next_step(self):
+        self.new("shared/x")
+        self.set("shared/x", "analysis=done")  # brainstorming closed, implementation active
+        self.assertEqual(self.phases("shared/x"), {"brainstorming": "done", "analysis": "done",
+                                                    "implementation": "active", "validation": "todo"})
+        self.set("shared/x", "validation=active")  # implementation closed
+        self.assertEqual(self.phases("shared/x")["implementation"], "done")
+        self.assertEqual(self.phases("shared/x")["validation"], "active")
+        self.set("shared/x", "validation=done")  # finished: nothing to activate
+        self.assertTrue(ts.finished(self.phases("shared/x")))
+
+    def test_group_siblings_and_next_step(self):
+        self.branch()
+        self.set(self.K, "review=active")  # pr and earlier closed, sibling uat untouched
+        phases = self.phases()
+        self.assertEqual((phases["pr"], phases["local-validation"], phases["uat"]), ("done", "done", "todo"))
+        self.set(self.K, "uat=active")
+        self.set(self.K, "review=done")  # uat still active: release stays todo
+        self.assertEqual((self.phases()["uat"], self.phases()["release"]), ("active", "todo"))
+        self.set(self.K, "uat=done")
+        self.assertEqual(self.phases()["release"], "active")
+
+    def test_pr_done_activates_the_group(self):
+        self.branch()
+        self.set(self.K, "local-validation=active")
+        self.set(self.K, "local-validation=done", "pr=done")
+        phases = self.phases()
+        self.assertEqual((phases["uat"], phases["review"], phases["release"]), ("active", "active", "todo"))
+
+    def test_next_step_skips_finished_steps(self):
+        # odoo/bozar/6523511: pr and review done, uat todo, nothing active
+        self.branch()
+        self.set(self.K, "pr=done", "uat=todo", "review=done")
+        self.assertEqual(self.phases()["uat"], "todo")  # explicit todo wins
+        self.set(self.K, "review=done")  # done again, nothing active: uat active
+        self.assertEqual(self.phases()["uat"], "active")
+        self.new("shared/x")
+        self.set("shared/x", "brainstorming=active", "implementation=skip")
+        self.set("shared/x", "brainstorming=done", "analysis=done")  # implementation skipped: validation active
+        self.assertEqual(self.phases("shared/x")["validation"], "active")
+
+    def test_ko_flow(self):
+        self.branch()
+        self.set(self.K, "pr=done")  # uat, review active
+        self.set(self.K, "review=done")
+        self.set(self.K, "uat=ko", "implementation=active", "quality=todo", "local-validation=todo")
+        phases = self.phases()
+        self.assertEqual([phases[k] for k in ("implementation", "quality", "local-validation", "pr", "uat", "review")],
+                         ["active", "todo", "todo", "done", "ko", "done"])  # later phases not closed again
+        self.assertEqual(ts.state(self.conn, self.K)["reprises"]["implementation"], ["uat"])
+        self.set(self.K, "implementation=done")  # quality active again: second pass, written by task-status
+        self.assertEqual(self.phases()["quality"], "active")
+        self.assertEqual(ts.state(self.conn, self.K)["passes"]["quality"], 2)
+        origin = self.conn.execute("SELECT origin FROM events WHERE name = 'pass:quality'").fetchone()
+        self.assertEqual(origin, ("task-status",))
+        self.set(self.K, "quality=done")
+        self.set(self.K, "local-validation=done")  # pr done, [uat ko, review done]: uat ko redone
+        phases = self.phases()
+        self.assertEqual((phases["uat"], phases["review"], phases["release"]), ("active", "done", "todo"))
+        self.assertEqual(ts.state(self.conn, self.K)["passes"]["uat"], 2)
+
+    def test_explicit_values_win(self):
+        self.new("shared/x")
+        self.set("shared/x", "implementation=active", "brainstorming=skip")
+        self.assertEqual(self.phases("shared/x")["brainstorming"], "skipped")
+        self.assertEqual(self.phases("shared/x")["analysis"], "done")
+        self.set("shared/x", "implementation=done", "validation=todo")  # not activated
+        self.assertEqual(self.phases("shared/x")["validation"], "todo")
+
+    def test_phase_out_of_the_flow(self):
+        os.makedirs(f"{self.tmp.name}/config/profiles")
+        with open(f"{self.tmp.name}/config/profiles/flowed.yaml", "w") as f:
+            f.write("phases:\n  - key: a\n  - key: x\n  - key: b\n  - key: c\n  - key: d\n"
+                    "flows:\n  main: [a, [b, c], d]\nfields: [flow]\n")
+        self.new("shared/x", "flowed")
+        self.set("shared/x", "flow=main")
+        self.set("shared/x", "d=active")
+        self.assertEqual(self.phases("shared/x"), {"a": "done", "b": "done", "c": "done", "d": "active", "x": "todo"})
+        self.set("shared/x", "x=done")  # not in the flow: closes and activates nothing
+        self.assertEqual(self.phases("shared/x")["d"], "active")
+
+    def test_done_next_when_the_cascade_finishes(self):
+        self.branch()
+        self.set(self.K, "pr=done", "review=done")  # sibling uat todo -> active
+        self.assertEqual((self.phases()["uat"], self.phases()["release"]), ("active", "todo"))
+        out = self.run_cli("set", "--task", self.K, "release=done")  # uat active closed -> finished
+        self.assertEqual(out.returncode, 0, out.stderr)
+        st = ts.state(self.conn, self.K)
+        self.assertTrue(ts.finished(st["phases"]))
+        self.assertTrue(st["fields"]["next"].startswith("cl clean acme"))
+
+    def test_github_origin(self):
+        self.branch()
+        out = self.run_cli("github", "--task", self.K, "--json", json.dumps(TestGithub.PR))
+        self.assertEqual(out.returncode, 0, out.stderr)
+        origins = self.origins()
+        self.assertEqual(origins["pr"], "github")
+        self.assertEqual({origins[k] for k in ("brainstorming", "local-validation", "uat", "review")}, {"task-status"})
+        phases = self.phases()
+        self.assertEqual((phases["analysis"], phases["uat"], phases["review"]), ("done", "active", "active"))
+
+
 class TestMissingProfile(Base):
     def test_profile_gone(self):
         # the plugin giving odoo-ps is uninstalled: the task keeps its phases, a warning everywhere, nothing silent
@@ -524,7 +660,7 @@ class TestGithub(Base):
         return ts.state(self.conn, "odoo/acme/4321")
 
     def test_open_approved_merged(self):
-        self.assertEqual(self.github(), "changed: pr pr")  # phase pr done, field pr
+        self.assertEqual(self.github(), "changed: pr uat pr")  # phase pr done -> next one (no flow: uat) active, field pr
         st = self.st()
         self.assertEqual((st["phases"]["pr"], st["fields"]["pr"]), ("done", "odoo-ps/acme#12"))
         self.assertEqual(self.github(), "unchanged")  # same PR state: nothing to apply
@@ -569,7 +705,9 @@ class TestGithub(Base):
         self.assertEqual(self.github(state="MERGED"), "unchanged")  # old PR, head of the reused branch
         st = self.st()
         self.assertEqual((st["phases"]["pr"], st["phases"]["release"]), ("todo", "todo"))
-        self.assertEqual(self.github(ref="odoo-ps/acme#13", number=13), "changed: pr pr")
+        # pr done closes analysis (active) and implementation (todo); nothing active: release (next unfinished) active
+        self.assertEqual(self.github(ref="odoo-ps/acme#13", number=13), "changed: pr analysis implementation release pr")
+        self.assertEqual(self.st()["phases"]["release"], "active")
         self.assertEqual(self.st()["fields"]["pr"], "odoo-ps/acme#13")
 
     def test_back_before_pr_keeps_an_open_pr(self):
@@ -694,7 +832,7 @@ class TestSession(Base):
         self.set("shared/x", "analysis=ko", "brainstorming=active")  # rework: second pass of brainstorming
         answer = self.resolve("s1", {"file": path})["labels"]
         self.assertEqual((answer["phase"], answer["pass"]), ("brainstorming", "2"))
-        self.set("shared/x", "brainstorming=ok", "analysis=ok")
+        self.set("shared/x", "brainstorming=ok", "analysis=ok", "implementation=todo")  # explicit: not activated
         self.assertEqual(ts.current_phase(ts.state(self.conn, "shared/x")), ("analysis", 1))  # last reached
         self.assertEqual(ts.state(self.conn, "shared/x")["reprises"], {"brainstorming": ["analysis"]})
         # binding first (since = its start), over the labels; bound to none -> ''

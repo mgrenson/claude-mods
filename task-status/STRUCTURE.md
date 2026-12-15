@@ -51,6 +51,12 @@ task-status is written; skipped and tried again while the base or its view is mi
 too. A session without binding (/clear: new id, same title) copies, once and from its start, the binding (even none)
 of the most recent other session of the same `sessions_v1` title that has one (`inherit_binding`). Not exported (session data).
 
+Flow of a task (`flow_steps`): `flows.<field flow>` of the profile, else `phases`; steps = [[phase]], a nested list =
+one step of parallel phases; `order_of` flattens it (phases left out at the end). `apply_set` adds `cascade()`
+(written with origin `task-status`, after the given values, which win): active / done -> todo / active phases of earlier
+steps done; done with no active phase after -> todo / ko phases of the first unfinished step from its own on active; then
+`done_next` when the set finishes the task (`set`, `github`).
+
 Passes are not stored: `state()` counts the `pass:<k>` events. Origins: `claude` (CLI default), `me` (`/task`),
 `github`, `task-status` (hooks); `migrated` in the events of older versions.
 
@@ -147,7 +153,8 @@ need the session-labels CLI (`$SESSION_LABELS_CLI`, by default `../session-label
 `../task-status-odoo-ps/profiles` (given with `give_dirs`).
 - `test_task_status.py`: given profile folders, keys from `key-of` (layout.conf: open / archived item, cache,
   fallback to `keys.conf` when the CLI is missing / fails / times out, warning once), `keys.conf` keys and profiles, create / set / passes / unknown names,
-  `find_task`, `list`, `pane` (badges, waits, `done_next`, title without key prefix), GitHub mapping (field pr emptied when going back before pr with a merged PR), session task,
+  `find_task`, `list`, `pane` (badges, waits, `done_next`, title without key prefix), cascade of the flow (nested flows,
+  groups, earlier todo / active closed, next step active, KO, given values win, phases out of the flow, `done_next`, github), GitHub mapping (field pr emptied when going back before pr with a merged PR), session task,
   `new_key`, labels through the view `labels_v1` (value at T, ended left out, `bind_start`, base without the view),
   CLI `new` / `use` / `set`, resolver answers (binding, by label `task` / `file`, none, phase / pass, `since`, errors),
   seed of `bindings` from `labels_v1` (once, read only, waits for the view, no CLI call in the resolver), `use` over

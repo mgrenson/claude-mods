@@ -47,9 +47,13 @@ or task created for the patterns marked `track` in `keys.conf` -> no `new` / `fi
 ## Rules
 
 - at each milestone (phase done, started, KO, waiting), with `next`, without waiting for the end of the session
-- new task or task arriving midway (existing file, review, resume): phases deduced from the body of the file or the
-  context, previous phases `done` / `skipped`
-- KO or reopening of a finished task: the phase to redo `active` again, the next ones `todo`, in the same `set`
+- automatic (origin `task-status`, values given in the `set` win): a phase set `active` / `done` -> the `todo` / `active`
+  phases before it in the flow `done`; a phase set `done` with no phase left active -> the next `todo` / `ko` phase(s)
+  `active` (a
+  group of parallel phases: all of them) -> set only what is not deduced (`skipped`, `ko`, a phase to keep `todo`)
+- new task or task arriving midway (existing file, review, resume): set the current phase active, earlier phases to
+  skip `skipped`
+- KO or reopening of a finished task: the phase to redo `active` again, the next ones to redo `todo`, in the same `set`
   (unless a note of the profile says otherwise)
 - on my side: `/task <phase> ok|ko|skip|active|todo`, `/task use <key|file>`; GitHub (plugin github-link) also sets the
   phases of the `github` keys of the profile and the field `pr`, once per change of the PR
