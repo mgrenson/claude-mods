@@ -100,6 +100,9 @@ Title: see [Task files](#task-files-optional), else the registered title, else t
 placeholders filled from the key by the first `keys.conf` template it matches (`odoo/{client}/{id}` -> `{client}`),
 the others left out.
 
+A `set` of the agent with a `next` and no phase ends its output with a reminder: the active phases with their `done`, to
+advance when `next` goes beyond them (none active: set the current one active); none once the task is finished.
+
 ### Skill triggers
 
 `skills` of a profile: skill -> phase to activate when it is launched, by Claude or typed, in a session with a task:

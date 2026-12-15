@@ -10,7 +10,7 @@ phases:
   - key: analysis
     label: Analysis
     actor: both
-    done: go of the client (waiting client until then)
+    done: the client gave the go, in a message I relay (waiting client until then)
   - key: implementation
     label: Implementation
     actor: claude
@@ -18,11 +18,11 @@ phases:
   - key: quality
     label: Quality
     actor: claude
-    done: review of the change done, then local-validation active (my turn)
+    done: findings of the review handled (fixed or dismissed), then local-validation active (my turn)
   - key: local-validation
     label: Local validation
     actor: me
-    done: I reviewed and tested locally
+    done: I said so in a message (local tests OK, go for the PR)
   - key: pr
     label: PR
     actor: claude
@@ -30,7 +30,7 @@ phases:
   - key: uat
     label: UAT
     actor: ba
-    done: the BA / client validated
+    done: the BA / client validated, in a message I relay or a reply on the PR
   - key: review
     label: Review
     actor: reviewer

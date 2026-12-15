@@ -1064,6 +1064,20 @@ def show_text(st):
     return "\n".join(lines)
 
 
+def phase_reminder(profile, st):
+    """Return the line (after a newline) that `set` of the agent adds after a `next` given without a phase: the active
+    phases with their `done`, to advance when `next` goes beyond them ('' when the task is finished)."""
+    if finished(st["phases"]):
+        return ""
+    done = {p["key"]: p.get("done") for p in profile["phases"]}
+    keys = [k for k, v in st["phases"].items() if v == "active"]
+    if not keys:
+        return "\nNo active phase: set the current phase active (task-status set <phase>=active)"
+    active = ", ".join(st["labels"].get(k, k) + (f" (done: {done[k]})" if done.get(k) else "") for k in keys)
+    return (f"\nActive phase: {active}. If next goes beyond it: task-status set "
+            f"{keys[0] if len(keys) == 1 else '<phase>'}=done")
+
+
 def summary(st):
     """One-paragraph summary of a task for the context of a session."""
     done, state_text = progress(st)
@@ -1601,7 +1615,9 @@ def run(conn, command, positional, options, session, origin, out):
             changed = apply_set(conn, key, phases, fields, session, origin)
         if any(name in phases for name in changed):
             refresh_labels(conn, session, key)
-        print(("changed: " + " ".join(changed) if changed else "unchanged") + "\n" + show_text(state(conn, key)),
+        st = state(conn, key)
+        print(("changed: " + " ".join(changed) if changed else "unchanged") + "\n" + show_text(st) +
+              (phase_reminder(profile, st) if origin == "claude" and fields.get("next") and not phases else ""),
               file=out)
     elif command == "show":  # --json: with the profile; {} when the session has no task
         key = find_task(conn, options["--task"]) if options.get("--task") else session_task(conn, session)

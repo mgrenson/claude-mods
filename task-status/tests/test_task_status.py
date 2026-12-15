@@ -903,6 +903,39 @@ class TestSession(Base):
         self.assertIn("closed", self.run_cli("close", "--task", "4321").stdout)
         self.assertEqual(self.run_cli("list", "--open").stdout, "")
 
+    def test_set_next_reminds_phase(self):
+        self.assertEqual(self.run_cli("new", "odoo/acme/7", session="s1").returncode, 0)
+        out = self.run_cli("set", "implementation=active", "next=push", session="s1").stdout
+        self.assertNotIn("Active phase", out)  # a phase is given
+        out = self.run_cli("set", "next=open the PR", session="s1").stdout
+        self.assertTrue(out.endswith("Active phase: Implementation (done: implementation commit (worktree, task DB)). "
+                                     "If next goes beyond it: task-status set implementation=done\n"), out)
+        out = self.run_cli("set", "analysis=active", "next=x", session="s1").stdout
+        self.assertNotIn("Active phase", out)
+        out = self.run_cli("set", "waiting=me", session="s1").stdout
+        self.assertNotIn("Active phase", out)  # no next
+        out = self.run_cli("set", "next=", session="s1").stdout
+        self.assertNotIn("Active phase", out)  # empty next
+        out = self.run_cli("set", "next=y", "--origin", "me", session="s1").stdout
+        self.assertNotIn("Active phase", out)  # not the agent
+        out = self.run_cli("set", "next=z", session="s1").stdout
+        self.assertRegex(out, r"Active phase: Analysis \(done: .+\), Implementation \(done: ")
+        self.assertTrue(out.endswith("task-status set <phase>=done\n"), out)
+
+    def test_set_next_reminder_no_active_or_finished(self):
+        self.assertEqual(self.run_cli("new", "shared/x", "--profile", "default", session="s1").returncode, 0)
+        out = self.run_cli("set", "next=start", session="s1").stdout
+        self.assertTrue(out.endswith("\nNo active phase: set the current phase active (task-status set <phase>=active)\n"),
+                        out)
+        self.write("../config/profiles/bare.yaml", "label: Bare\nphases:\n  - key: a\n    label: A\n    actor: me\n"
+                   "fields: [next]\n")
+        self.assertEqual(self.run_cli("new", "shared/y", "--profile", "bare", session="s2").returncode, 0)
+        self.run_cli("set", "a=active", session="s2")
+        out = self.run_cli("set", "next=go", session="s2").stdout
+        self.assertTrue(out.endswith("Active phase: A. If next goes beyond it: task-status set a=done\n"), out)
+        out = self.run_cli("set", "a=done", "next=wrap up", session="s2").stdout
+        self.assertNotIn("Active phase", out)  # finished
+
     def resolve(self, session, labels=None):
         """Answer of the resolver, by the CLI as session-labels calls it."""
         out = self.run_cli("resolve", stdin=json.dumps({"session": session, "cwd": "/", "title": "", "transcript": "",

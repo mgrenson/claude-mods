@@ -47,6 +47,7 @@ or task created for the patterns marked `track` in `keys.conf` -> no `new` / `fi
 ## Rules
 
 - at each milestone (phase done, started, KO, waiting), with `next`, without waiting for the end of the session
+- each `next` belongs to a phase: when it goes beyond the active one, advance the phases in the same `set`
 - automatic (origin `task-status`, values given in the `set` win): a phase set `active` / `done` -> the `todo` / `active`
   phases before it in the flow `done`; a phase set `done` with no phase left active -> the next `todo` / `ko` phase(s)
   `active` (a
