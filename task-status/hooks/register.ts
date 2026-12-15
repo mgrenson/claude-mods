@@ -387,6 +387,18 @@ export const register: Register = (on, options) => {
     return ran
   })
 
+  // A skill launched may turn a phase active (`skills` of the profile): read once the command hook, run by next, is done.
+  on('classic.PostToolUse', { tool_name: 'Skill' }, async ($, e, next) => {
+    const ran = await next(e)
+    void refresh($)
+    return ran
+  })
+  on('classic.UserPromptExpansion', async ($, e, next) => {
+    const ran = await next(e)
+    void refresh($)
+    return ran
+  })
+
   // The task of the session follows its labels task / file (session-labels); the costs follow collect-usage.
   on('state.set', async ($, e, next) => {
     const set = await next(e)

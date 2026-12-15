@@ -610,6 +610,81 @@ class TestCascade(Base):
         self.assertEqual((phases["analysis"], phases["uat"], phases["review"]), ("done", "active", "active"))
 
 
+class TestSkills(Base):
+    """A skill launched turns active the phase given by `skills` of the profile, forward only."""
+    K = "odoo/acme/4321"
+
+    def setUp(self):
+        super().setUp()
+        self.new(self.K, "odoo-ps")  # no flow field: flow branch
+        ts.bind(self.conn, "s1", self.K, "")
+
+    def phases(self, key=None):
+        return ts.state(self.conn, key or self.K)["phases"]
+
+    def launch(self, skill, session="s1", typed=False):
+        payload = {"hook_event_name": "UserPromptExpansion", "expansion_type": "slash_command", "command_name": skill,
+                   "command_args": ""} if typed else {"hook_event_name": "PostToolUse", "tool_name": "Skill",
+                                                      "tool_input": {"skill": skill, "args": "x"}}
+        out = self.run_cli("hook", stdin=json.dumps({"session_id": session, **payload}))
+        self.assertEqual((out.returncode, out.stdout, out.stderr), (0, "", ""))
+
+    def unchanged(self, *args, **kw):
+        dump = list(self.conn.iterdump())
+        self.launch(*args, **kw)
+        self.assertEqual(list(self.conn.iterdump()), dump)
+
+    def test_forward_with_cascade(self):
+        self.launch("ps-analysis")
+        self.assertEqual(self.phases()["brainstorming"], "active")
+        self.set(self.K, "implementation=active")
+        self.launch("ps-implement-review")
+        phases = self.phases()
+        self.assertEqual([phases[k] for k in ("brainstorming", "analysis", "implementation", "quality", "local-validation")],
+                         ["done", "done", "done", "active", "todo"])
+        self.assertEqual(self.conn.execute("SELECT session, origin FROM events WHERE name = 'phase:quality'").fetchall(),
+                         [("s1", "task-status")])
+
+    def test_typed_and_prefixed(self):
+        for name, typed in (("plugin:ps-implement-review", False), ("apps/web:ps-implement-review", False),
+                            ("ps-implement-review", True), ("plugin:ps-implement-review", True)):
+            with self.subTest(name=name, typed=typed):
+                self.set(self.K, "quality=todo", "implementation=active")
+                self.launch(name, typed=typed)
+                self.assertEqual(self.phases()["quality"], "active")
+
+    def test_flow_field_and_skipped_later(self):
+        self.set(self.K, "flow=staging", "implementation=active", "uat=skip")
+        self.launch("ps-implement-review")  # a later phase skipped is not started
+        self.assertEqual((self.phases()["quality"], self.phases()["uat"]), ("active", "skipped"))
+
+    def test_never_back(self):
+        for pairs in (["quality=active"], ["quality=done", "local-validation=todo"], ["quality=skip"], ["quality=ko"],
+                      ["quality=todo", "local-validation=active"], ["quality=todo", "pr=ko"],
+                      ["quality=todo", "pr=done", "uat=active"]):
+            with self.subTest(pairs=pairs):
+                self.set(self.K, *(f"{k}=todo" for k in self.phases()))
+                self.set(self.K, *pairs)
+                self.unchanged("ps-implement-review")
+                self.unchanged("ps-implement-review", typed=True)
+
+    def test_nothing(self):
+        self.unchanged("other-skill")
+        self.unchanged("ps-implement-review-x")
+        self.unchanged("")
+        self.unchanged("ps-implement-review", session="s2")  # no task
+        self.new("shared/x")
+        ts.bind(self.conn, "s3", "shared/x", "")
+        self.unchanged("ps-implement-review", session="s3")  # profile without skills
+        os.makedirs(f"{self.tmp.name}/config/profiles")
+        with open(f"{self.tmp.name}/config/profiles/p.yaml", "w") as f:
+            f.write("phases:\n  - key: a\n  - key: b\nflows:\n  main: [a]\nskills:\n  out: b\n  typo: nope\n")
+        self.new("shared/y", "p")
+        ts.bind(self.conn, "s4", "shared/y", "")
+        self.unchanged("out", session="s4")  # phase out of the flow
+        self.unchanged("typo", session="s4")  # unknown phase
+
+
 class TestMissingProfile(Base):
     def test_profile_gone(self):
         # the plugin giving odoo-ps is uninstalled: the task keeps its phases, a warning everywhere, nothing silent

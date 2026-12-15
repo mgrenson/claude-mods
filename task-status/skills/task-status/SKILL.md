@@ -51,6 +51,8 @@ or task created for the patterns marked `track` in `keys.conf` -> no `new` / `fi
   phases before it in the flow `done`; a phase set `done` with no phase left active -> the next `todo` / `ko` phase(s)
   `active` (a
   group of parallel phases: all of them) -> set only what is not deduced (`skipped`, `ko`, a phase to keep `todo`)
+- a skill of the `skills` of the profile launched -> its phase `active`, when it is `todo` and no later phase is started
+  -> no `set` for the start of that phase; its end stays a `set`
 - new task or task arriving midway (existing file, review, resume): set the current phase active, earlier phases to
   skip `skipped`
 - KO or reopening of a finished task: the phase to redo `active` again, the next ones to redo `todo`, in the same `set`

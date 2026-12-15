@@ -11,7 +11,8 @@ Profile `odoo-ps` of [task-status](../task-status/README.md): the phases of an O
 
 - `profiles/odoo-ps.yaml`: phases (brainstorming, analysis, implementation, quality, local-validation, pr, uat, review,
   release), two `flows` (`branch`, `staging`: order of the phases; `branch` with the group `[uat, review]` in parallel), fields (`flow`, `waiting`, `next`, `pr`), notes for
-  Claude, `github` mapping (state of the PR -> phases `pr`, `review`, `release`, through github-link), `weights` and `done_next`
+  Claude, `github` mapping (state of the PR -> phases `pr`, `review`, `release`, through github-link), `skills` (skill
+  launched -> phase active: `ps-analysis` -> brainstorming, `ps-implement-review` -> quality), `weights` and `done_next`
   (the next action written when the last phase is done: a cleanup step of the task, with `{project}` filled from the
   task key; its text is the author's convention, change it in a copy of the profile, see below)
 - at each session start, gives its `profiles/` folder to task-status (`$.taskStatus.profiles`); task-status keeps it in

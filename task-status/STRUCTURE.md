@@ -10,7 +10,7 @@ Internals, for changing the code (usage: `README.md`). Python 3 standard library
 | `profiles/default.yaml` | profile `default` (phases, actors, `done`, `fields`, `weights`) |
 | `keys.conf.example` | `profile <key glob> <profile>`, `file <pattern> <key template> [closed] [track]` (outside the layout) |
 | `skills/task-status/SKILL.md` | skill: when and how Claude calls the CLI |
-| `hooks/hooks.json` | `SessionStart` and `PostToolUse` (`Write`) -> `task_status.py hook` |
+| `hooks/hooks.json` | `SessionStart`, `PostToolUse` (`Write`, `Skill`) and `UserPromptExpansion` -> `task_status.py hook` |
 | `hooks/register.ts` | module: resolver registration, `$.state` `pane`, side-panel sections, `/task`, github-link, API `$.taskStatus.profiles` |
 | `types/index.d.ts` | contracts `TaskPane`, `TaskUsage`, `TaskStatusApi`, contracts of session-labels (`resolvers`), side-panel and github-link |
 | `bin/task-status` | CLI wrapper (`task-status link` writes a shim to it, see README); path of the resolver (its name = origin `task-status`) |
@@ -73,6 +73,7 @@ Env overrides used by the tests: `TASK_STATUS_DIR`, `TASK_STATUS_CONFIG`, `XDG_C
 flowchart LR
     SS["hook SessionStart"] -- "hook()" --> SUM["summary as context"]
     PW["hook PostToolUse Write"] -- "written()" --> NEWF["file / new (track)"]
+    SK["hook PostToolUse Skill,<br/>UserPromptExpansion"] -- "launched()" --> DB
     CLI["CLI new / set / use / link / show / pane / file"] --> DB[("task-status.db")]
     SUM & NEWF --> DB
     CLI -- "refresh_labels(), relabel(),<br/>give_by_hand()" --> SL["session-labels CLI<br/>resolve, relabel, set/unset manual"]
@@ -80,7 +81,7 @@ flowchart LR
     RES --> DB
     SS -. "no task / file label:<br/>observe --hook" .-> SL
     DB -. "labels read-only<br/>(context_db)" .-> SLDB[("session-labels.db")]
-    MOD["register.ts: session.start, turn.complete,<br/>Bash task-status, state.set"] -- "pane --json" --> CLI
+    MOD["register.ts: session.start, turn.complete,<br/>Bash task-status, skill launched, state.set"] -- "pane --json" --> CLI
     MOD -- "$.sessionLabels.resolvers" --> SL
     MOD --> ST["$.state task-status/pane"]
     MOD --> SP["side-panel sections"]
@@ -112,13 +113,17 @@ flowchart LR
   per process
 - `written` (`PostToolUse`): task file (`file_rule`), not closed -> `file` for a task without a live file, or `new`
   for a tracked file
+- `launched` (`PostToolUse` of `Skill`: `tool_input.skill`; `UserPromptExpansion`: `command_name`, a typed `/skill` does
+  not go through the Skill tool): last segment of the name in `skills` of the profile -> `apply_set` of that phase
+  active, when it is todo and the later steps of `flow_steps` hold only todo / skipped phases; no output
 - profile of a task not found (plugin giving it uninstalled): `task_profile` returns a stand-in with the phases stored
   for the task (name kept, nothing added or lost), warning on stderr once per process and `warning` in `state()` /
   `pane()` / `show` / summary; `load_profile` of an unknown name (new task) -> `default` with the same warning
 - module: `refresh` reads the pane and publishes it, gives the PR to github-link and pushes sections when side-panel answers
   (`hasPanel`): a missing consumer is skipped, never the publishing; groups concurrent calls; `session.start` and
   `session.load` (/clear, /resume...: caches reset) -> `refresh`; `state.set` of
-  `{session-labels, now}` (task / file changed) -> `refresh`; `{collect-usage, usage}` -> `repush` (sections only);
+  `{session-labels, now}` (task / file changed) -> `refresh`; `classic.PostToolUse` of `Skill` and
+  `classic.UserPromptExpansion` -> `refresh` after `next` (the command hooks run inside it); `{collect-usage, usage}` -> `repush` (sections only);
   `{github-link, pr}` -> `applyGithub` (not when found via `cwd`)
 
 ## What it publishes, its API, what it reads
@@ -159,8 +164,8 @@ need the session-labels CLI (`$SESSION_LABELS_CLI`, by default `../session-label
   CLI `new` / `use` / `set`, resolver answers (binding, by label `task` / `file`, none, phase / pass, `since`, errors),
   seed of `bindings` from `labels_v1` (once, read only, waits for the view, no CLI call in the resolver), `use` over
   an old manual label, no label write (source grep, requests logged by a fake CLI: `resolve`, `relabel`), `rename`,
-  `file`, hooks (`hook`, `written`, observe run), export /
+  `file`, hooks (`hook`, `written`, `launched`, observe run), export /
   import round trip (and `\r\n`, bindings, idempotent, old export without bindings), write only on change, export without dir -> usage error, base opened without write lock, older schema refused,
   `context.db` revalidated, hook budget vs `hooks.json` timeouts, profile not found (stand-in, warnings)
 - `pane.test.ts`: resolver registered at session start (soft), `sectionsOf` (zones, waits vs pills, cost bars and legend, options, github-link link), `fromOptions`, plugin-backup registration (not awaited, errors swallowed, absent plugin-backup tolerated),
-  `/task`, pane published without side-panel, warning under the heading
+  `/task`, pane read after a skill launched, pane published without side-panel, warning under the heading

@@ -15,6 +15,8 @@ Shared facts (data dir, options, backup, `link`, rules between plugins, glossary
 - skill `task-status`: when and how Claude updates the state
 - hook `SessionStart`: summary of the task of the session (phase, waiting, next) as context
 - hook `PostToolUse` (`Write`): a task file written by Claude, see [Task files](#task-files-optional)
+- hooks `PostToolUse` (`Skill`) and `UserPromptExpansion` (`/skill` typed): a skill launched turns a phase active, see
+  [Skill triggers](#skill-triggers)
 
 Requires the plugin **session-labels**, and never writes its base. Task of a session: its binding (`use`, `new`,
 kept in the base of task-status), else its label `task` if registered, else the task of its label `file`.
@@ -61,7 +63,7 @@ What it pushes uses the block vocabulary of side-panel ([README](../side-panel/R
   priority: 10 })`, soft call); the origin of its labels is the name of that command file
 - `$.state` `{task-status, pane}` = `task-status pane --json` (title, phases in the order of the flow with passes and
   waits, badges, next, PR; `{}` without a task), contract in `types/index.d.ts`; read again at session start, at the
-  end of each turn, after a Bash `task-status` command and when the labels `task` / `file` of session-labels change
+  end of each turn, after a Bash `task-status` command, after a skill launched and when the labels `task` / `file` of session-labels change
 - sections pushed to side-panel (`$.panel.section`): zones `head` (task title, only when the session has no title: `$.state` `{session-labels, now}`; `closed`, warning), `links` (PR), `status` (pills, progress,
   phases; inline: phases on top, pills and count on the shared line), `next` (next action; inline: bottom), `details`
   (registered title when another one is shown); removed when the session has no task
@@ -97,6 +99,20 @@ a group of parallel phases (`[..., pr, [uat, review], release]`): a phase never 
 Title: see [Task files](#task-files-optional), else the registered title, else the key. `set` (or `github`) that finishes the task without `next=`: `next` = `done_next` of the profile,
 placeholders filled from the key by the first `keys.conf` template it matches (`odoo/{client}/{id}` -> `{client}`),
 the others left out.
+
+### Skill triggers
+
+`skills` of a profile: skill -> phase to activate when it is launched, by Claude or typed, in a session with a task:
+
+```yaml
+skills:
+  my-review: quality
+```
+
+- name without prefix: `my-review` matches `plugin:my-review` and `path:my-review` too
+- forward only: the phase is `todo`, belongs to the flow of the task, and all phases of the later steps are `todo` or
+  `skipped`; else nothing changes. Written like a `set` (earlier phases closed), origin `task-status`
+- the launch only: the end of a skill cannot be observed, the skill itself calls `task-status set`
 
 ## CLI
 

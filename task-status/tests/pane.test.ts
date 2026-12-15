@@ -336,3 +336,25 @@ test('the pr and the repo of the task are given to github-link once, again when 
     { source: 'task-status' },
   ])
 })
+
+test('a skill launched (Skill tool or typed): the pane is read once the command hooks are done', async () => {
+  const hooks: Record<string, (...args: never[]) => Promise<unknown>> = {}
+  register(((name: string, ...rest: never[]) => void (hooks[name] = rest.at(-1)!)) as never, {} as never)
+  const order: string[] = []
+  const $ = {
+    plugin: { root: '/p' },
+    sessionLabels: { cli: () => '/sl' },
+    session: { id: async () => 'abc-1', cwd: async () => '/' },
+    state: { get: async () => ({ value: undefined }), set: async () => ({}) },
+    process: { run: async (argv: string[]) => (order.push(argv[2]!), { exitCode: 0, stdout: '{}', stderr: '' }) },
+    githubLink: { watch: async () => {} },
+    panel: { section: async () => {}, remove: async () => {} },
+  }
+  const below = async () => (await Promise.resolve(), order.push('hook'), {})
+  for (const name of ['classic.PostToolUse', 'classic.UserPromptExpansion']) {
+    order.length = 0
+    await hooks[name]!($ as never, {} as never, below as never)
+    await settle()
+    expect(order).toEqual(['hook', 'pane'])
+  }
+})

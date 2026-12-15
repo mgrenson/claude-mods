@@ -69,7 +69,8 @@ the session):
                                         a shim, any other file only with --force; prints the path
   task-status resolve                   resolver of session-labels: JSON {session, labels...} on stdin -> answer
   task-status hook                      hook SessionStart (JSON on stdin): summary of the task as context;
-                                        PostToolUse (Write): task file attached / tracked
+                                        PostToolUse (Write): task file attached / tracked; PostToolUse (Skill) and
+                                        UserPromptExpansion (/skill typed): phase of the `skills` of the profile active
 """
 import datetime
 import fnmatch
@@ -1387,6 +1388,31 @@ def written(conn, payload):
                        "(skill task-status)"}})
 
 
+def launched(conn, payload):
+    """PostToolUse (Skill) or UserPromptExpansion (/skill typed): `skills` of the profile ({skill: phase}, name without
+    its `plugin:` / `path:` prefix) -> the phase turns active (apply_set, origin task-status), forward only: it is todo,
+    in the flow of the task, and every phase of the later steps is todo / skipped. Else nothing; never any output."""
+    session = payload.get("session_id", "")
+    name = payload.get("command_name") or (payload.get("tool_input") or {}).get("skill") or ""
+    key = session_task(conn, session)
+    if not key:
+        return ""
+    profile = task_profile(conn, get_task(conn, key))
+    phase = (profile.get("skills") or {}).get(re.split("[:/]", name)[-1])
+    if not phase:
+        return ""
+    with transaction(conn):
+        st = state(conn, key)
+        steps = flow_steps(profile, st["fields"].get("flow", ""))
+        at = next((i for i, step in enumerate(steps) if phase in step), None)
+        if at is None or st["phases"][phase] != "todo" or any(
+                st["phases"][k] not in ("todo", "skipped") for step in steps[at + 1:] for k in step):
+            return ""
+        apply_set(conn, key, {phase: "active"}, {}, session, "task-status")
+    refresh_labels(conn, session, key)
+    return ""
+
+
 # --- CLI -------------------------------------------------------------------------------------------------------
 
 SHIM_MARK = "# task-status shim (written by `task-status link`): finds the installed plugin at each call"
@@ -1502,7 +1528,9 @@ def main(args, out=sys.stdout, stdin=sys.stdin):
             conn.execute("PRAGMA busy_timeout = 5000")  # a base locked by another writer: give up sooner than 30 s
             try:
                 payload = json.loads(stdin.read() or "{}")
-                text = (written(conn, payload) if payload.get("hook_event_name") == "PostToolUse"
+                event = payload.get("hook_event_name")
+                text = (launched(conn, payload) if event == "UserPromptExpansion" or payload.get("tool_name") == "Skill"
+                        else written(conn, payload) if event == "PostToolUse"
                         else hook(conn, io.StringIO(json.dumps(payload))))
             finally:
                 conn.close()
