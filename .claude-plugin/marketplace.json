@@ -3,7 +3,7 @@
   "owner": {
     "name": "mgr"
   },
-  "description": "Claude Code mods: session labels, task state, token usage and cost, side pane, GitHub PR, backup",
+  "description": "Claude Code mods: session labels, task state, token usage and cost, side pane, GitHub PR, backup, odoo.com task paste",
   "plugins": [
     {
       "name": "collect-usage",
@@ -49,6 +49,11 @@
       "name": "plugin-backup",
       "source": "./plugin-backup",
       "description": "Backs up the state of the other plugins: each registers its CLI (export / import TSV), run daily, restored in order through $.pluginBackup"
+    },
+    {
+      "name": "task-paste",
+      "source": "./task-paste",
+      "description": "odoo.com task copied in the browser -> description.md + images; Excalidraw boards exported as SVG -> views + text; CLI task-paste, skill /task-paste"
     }
   ]
 }

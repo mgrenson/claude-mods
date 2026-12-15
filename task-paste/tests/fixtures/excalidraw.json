@@ -1,0 +1,144 @@
+{
+ "type": "excalidraw/clipboard",
+ "elements": [
+  {
+   "id": "img",
+   "type": "image",
+   "x": 0,
+   "y": 0,
+   "width": 400,
+   "height": 200,
+   "fileId": "f1",
+   "angle": 0,
+   "opacity": 100,
+   "strokeColor": "transparent",
+   "backgroundColor": "transparent"
+  },
+  {
+   "id": "r1",
+   "type": "rectangle",
+   "x": 20,
+   "y": 80,
+   "width": 120,
+   "height": 40,
+   "strokeColor": "#e03131",
+   "backgroundColor": "transparent",
+   "strokeWidth": 2,
+   "roundness": {
+    "type": 3
+   },
+   "opacity": 100,
+   "boundElements": [
+    {
+     "id": "t1",
+     "type": "text"
+    },
+    {
+     "id": "a1",
+     "type": "arrow"
+    }
+   ]
+  },
+  {
+   "id": "t1",
+   "type": "text",
+   "x": 30,
+   "y": 90,
+   "width": 100,
+   "height": 20,
+   "text": "vat",
+   "fontSize": 16,
+   "strokeColor": "#e03131",
+   "containerId": "r1",
+   "textAlign": "center",
+   "opacity": 100
+  },
+  {
+   "id": "t2",
+   "type": "text",
+   "x": 200,
+   "y": 20,
+   "width": 180,
+   "height": 45,
+   "text": "res.partner - vat\n(beneficiary)",
+   "fontSize": 16,
+   "strokeColor": "#1971c2",
+   "opacity": 100
+  },
+  {
+   "id": "t4",
+   "type": "text",
+   "x": 420,
+   "y": 90,
+   "width": 80,
+   "height": 20,
+   "text": "fiscal_tag",
+   "fontSize": 16,
+   "strokeColor": "#f08c00",
+   "opacity": 100
+  },
+  {
+   "id": "t3",
+   "type": "text",
+   "x": 1000,
+   "y": 100,
+   "width": 150,
+   "height": 20,
+   "text": "Note libre 100%",
+   "fontSize": 16,
+   "strokeColor": "#1e1e1e",
+   "opacity": 100,
+   "boundElements": [
+    {
+     "id": "a1",
+     "type": "arrow"
+    }
+   ]
+  },
+  {
+   "id": "a1",
+   "type": "arrow",
+   "x": 140,
+   "y": 100,
+   "width": 860,
+   "height": 10,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     860,
+     10
+    ]
+   ],
+   "strokeColor": "#2f9e44",
+   "strokeWidth": 2,
+   "opacity": 100,
+   "startBinding": {
+    "elementId": "r1"
+   },
+   "endBinding": {
+    "elementId": "t3"
+   },
+   "endArrowhead": "arrow"
+  },
+  {
+   "id": "gone",
+   "type": "text",
+   "x": 0,
+   "y": 0,
+   "width": 10,
+   "height": 10,
+   "text": "supprim\u00e9",
+   "isDeleted": true
+  }
+ ],
+ "files": {
+  "f1": {
+   "mimeType": "image/png",
+   "id": "f1",
+   "dataURL": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAABkEAAAAAC2ffyUAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAACYktHRP//FKsxzQAAAAd0SU1FB+oMDwc4FO6SERAAAAAldEVYdGRhdGU6Y3JlYXRlADIwMjYtMTItMTVUMDc6NTY6MjArMDA6MDDRXsqwAAAAJXRFWHRkYXRlOm1vZGlmeQAyMDI2LTEyLTE1VDA3OjU2OjIwKzAwOjAwoANyDAAAACh0RVh0ZGF0ZTp0aW1lc3RhbXAAMjAyNi0xMi0xNVQwNzo1NjoyMCswMDowMPcWU9MAAAQ0SURBVHja7dx/TNR1HMfxFxxYuPwxISB+DBCQUY3ZDyFPmLM5IUqXSkEhI1NaiRKGbSLT/siIutLBhtKk2OSHJCqyFswgysMYK4z0XIRKGNgqdhJIQade9MeNEdvxT+Xu1fZ6/PXZ57N9vnfv575/3D/n1tsLIeLu6g8g0ykIGQUhoyBkFISMgpBREDIKQkZByCgIGQUhoyBkFISMgpBREDIKQkZByCgIGQUhoyBkFISMgpBREDIKQkZByCgIGQUhoyBkFISMgpBREDIKQkZByCgIGQUhoyBkFISMgpBREDIKQkZByMwQ5M/Nh7xXdT1Ul5BgMt3sACzmlQv+7aOePV9WNrkuv/4CAOBWTZznxg7HXlZYtDHaGB4etTvaGG202l09GteYIUh+ROuV8k/PPlX/ucVc8MN/86gNxrqWyXVtaMY9AHCq9t42i7k3BQAO9XW3d7f77Tl8obu9u93H4OrRuIaHs82+4QbLF7947wB8DKYlpx8GANt9eSNdicAbIUu3AvtmmdNts22zX7tj+V6LeZch4pjVPjr6/NqmwYHkmOBCu8W8wxppmgiz2ncn35/puDUx//Wcr64t8Qa+XAxD/BAAVFWvLg5pqijc6+o50HD6hpwfiDB5RzjWfnueDgeAnyrXv9lq2jxv3yzg0oGv3zpa1FSa7VnyHAB8d+OlxMqSCFPFttKO+v6WlX3DQN/wyxmlNXk9ORcmwhw3GQrSrhz9HgCOrNhgdOsDLr/a9WLyb+tqT8QN73T1IFg4DeLeOjnEKYE24+PA4ovXLgGRW95ObbC8m3Qsf2w/AAQELEoCApY9eNC93PORBatGUoFFSZFbgNhvhpoHsifveOaz5qzfT46kmo3rCwGgqvrR0PlFMcHBjUdWuHoQLJwGeeBUb8qv7znWgxvTfMZzAM+lAODWN7EQOFu3zj68M/Zc5rcTC4HJM8CjYOoOR9KJsBsdhvcn93wr4r0+yj0R95jvnDnAeM5J387OhKCEoMHlh71u1bh6FBycBglqfKJ429iP0cDPla/EBNq8SqafnxmPvZ7VGX/nmT/sm2a6uKfnnAdwfFdIXmD31G6Gf4PleFqGPwA0WOYXdQS3XW27ejpqbH/jXa4eBQcP59tFn5SUpReP1nk1r87dfhl+009Tsrb6rw27WbMsdzDUdhEHnd1wd/+Bif535lpLL/99N65+OHveh1FWAKiq3uTungQAc62ZH3+QvmaNq4fBwO32/KOcxbz9yZYhV3+5/yP9Uidzm94Q+af0hpBREDIKQkZByCgIGQUhoyBkFISMgpBREDIKQkZByCgIGQUhoyBkFISMgpBREDIKQkZByCgIGQUhoyBkFISMgpBREDIKQkZByCgIGQUhoyBkFISMgpBREDIKQkZByCgIGQUhoyBkFISMgpBREDIKQkZByCgIGQUhoyBk/gJnMBx/+Tft7QAAAABJRU5ErkJggg=="
+  }
+ }
+}

@@ -47,6 +47,7 @@ To make Claude work this way: [CLAUDE.md snippet](#claudemd-snippet).
 | the GitHub repo and PR of the session | [github-link](github-link/README.md) | rows `Repo`, `Branch` (links), `PR` (link, state in color); with task-status, the review phases follow it | the `gh` program | - |
 | Odoo PS sessions: task of a worktree, client vars (version, branch), context at session start, odoo.com link | [session-labels-odoo](session-labels-odoo/README.md) | rows of the task: odoo.com link, version, flow, branch | session-labels | - |
 | the phases of an Odoo PS client task | [task-status-odoo-ps](task-status-odoo-ps/README.md) | PS phases | task-status | - |
+| to give an odoo.com task to Claude: description, images, Excalidraw boards | [task-paste](task-paste/README.md) | - | `wl-paste` or `xclip`, Chrome | CLI `task-paste`, `/task-paste` |
 | to be called MGR (then: the link to the local Odoo instance of the session, through MGR's own helper scripts) | [session-labels-odoo-mgr](session-labels-odoo-mgr/README.md) | local URL | session-labels-odoo | - |
 
 "needs" = `dependencies` of `plugin.json`, installed with the plugin. Everything else is optional: a missing peer means less shown, never an error. side-panel, session-labels, plugin-backup and github-link work alone (github-link is shown only with side-panel).
@@ -124,7 +125,7 @@ claude plugin marketplace add <path of the clone of this repository>
 Then install the plugins of your level (`claude plugin install <plugin>@claude-mods`; dependencies come along):
 
 1. generic: `side-panel`, `session-labels`, `task-status`, `collect-usage`, `plugin-backup`, `github-link`
-2. Odoo: level 1 + `session-labels-odoo` (copy its `odoo.conf.example` to its config dir, see Data), `task-status-odoo-ps`
+2. Odoo: level 1 + `session-labels-odoo` (copy its `odoo.conf.example` to its config dir, see Data), `task-status-odoo-ps`, `task-paste`
 3. personal conventions: level 2 + `session-labels-odoo-mgr`. It needs the option `odooTools`: a folder of the author's Odoo helper scripts (the default path is the author's). Without it (default folder missing) the plugin does not stay silent: `local_url.py` fails and the pane shows its error text in the `links` zone. Do not install it without those tools
 
 Then:

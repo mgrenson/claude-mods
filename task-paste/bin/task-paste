@@ -1,0 +1,3 @@
+#!/bin/sh
+# task-paste: description of an odoo.com task copied in the browser -> description.md + images (task_paste.py)
+exec python3 "$(dirname "$0")/../task_paste.py" "$@"

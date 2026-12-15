@@ -1,0 +1,5 @@
+{
+  "name": "task-paste",
+  "version": "0.1.0",
+  "description": "Gives an odoo.com task to the session: description copied in the browser -> description.md + images (clipboard HTML), Excalidraw boards exported as SVG with embedded scene -> views + text; CLI task-paste, skill /task-paste"
+}
