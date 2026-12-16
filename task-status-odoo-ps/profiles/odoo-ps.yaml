@@ -10,7 +10,7 @@ phases:
   - key: analysis
     label: Analysis
     actor: both
-    done: the client gave the go, in a message I relay (waiting client until then)
+    done: the client gave the go and I said to start, in a message (active until then, see notes)
   - key: implementation
     label: Implementation
     actor: claude
@@ -54,6 +54,8 @@ fields: [flow, waiting, next, pr]
 # next action written when the last phase is done ({project}: project of the task key <space>/<project>/<item>)
 done_next: cl clean {project} (archives the notes, drops the DB and the worktree of the task)
 notes:
+  - "a phase is done when the next one can really start; until then it stays active, waiting / due / next say what for"
+  - "analysis: sent to the BA / client (even when I call it finished) -> active, waiting=client; go received but start later -> active, waiting=<what blocks> or due=<date>; I say to start -> done, waiting= and due= cleared"
   - "flow: branch (the dev branch goes to staging: pr -> uat ∥ review -> release) or staging (PR merged on the only staging for the validation: pr -> review -> release -> uat; each fix = new branch + new PR, implementation to release replayed); default: UAT_FLOW of the client CLAUDE.md, else ask me when entering the PR phase"
   - "pr: <org>/<repo>#<n> of the open PR; a new PR replaces the previous one; back before pr with a merged / closed PR (or release done) -> field emptied by task-status; pr / review / release states come from GitHub (written by task-status from github-link, origin github)"
   - "after a KO (UAT or Review): implementation active again; ask me, depending on the size of the fix, whether quality and local-validation must be redone (yes -> todo, no -> stay done)"
