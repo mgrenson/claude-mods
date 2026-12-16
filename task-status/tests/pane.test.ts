@@ -358,3 +358,49 @@ test('a skill launched (Skill tool or typed): the pane is read once the command 
     expect(order).toEqual(['hook', 'pane'])
   }
 })
+
+test('a section lost by side-panel: pushed again with the same content, at the next turn and after a swapped conversation', async () => {
+  const hooks: Record<string, (...args: never[]) => Promise<unknown>> = {}
+  register(((name: string, ...rest: never[]) => void (hooks[name] = rest.at(-1)!)) as never, {} as never)
+  const state = new Map<string, unknown>()
+  const drawn: string[] = []
+  const waits: (() => void)[] = []
+  const held = () => ((state.get('side-panel/sections') as { value: { id: string }[] } | undefined)?.value ?? [])
+  const $ = {
+    plugin: { root: '/p' },
+    sessionLabels: { cli: () => '/sl', resolvers: async () => {} },
+    session: { id: async () => 'abc-1', cwd: async () => '/repo' },
+    clock: { now: async () => 1_000_000, every: () => {}, sleep: () => new Promise<void>(resolve => void waits.push(resolve)) },
+    state: {
+      get: async (one: { plugin: string; key: string }) => ({ value: state.get(`${one.plugin}/${one.key}`) }),
+      set: async (one: { plugin: string; key: string }, value: unknown) => void state.set(`${one.plugin}/${one.key}`, value),
+    },
+    process: { run: async () => ({ exitCode: 0, stdout: JSON.stringify(ODOO), stderr: '' }) },
+    githubLink: { watch: async () => {} },
+    panel: {
+      section: async (one: { id: string }) => {
+        drawn.push(one.id)
+        state.set('side-panel/sections', { value: [...held().filter(other => other.id !== one.id), one] })
+      },
+      remove: async () => {},
+    },
+  }
+  const fire = async (name: string) => {
+    await hooks[name]!($ as never, {} as never, (async () => ({})) as never)
+    await settle()
+  }
+  await fire('turn.complete')
+  const count = drawn.length
+  expect(count).toBeGreaterThan(0)
+  await fire('turn.complete')
+  expect(drawn.length).toBe(count) // still there: nothing pushed
+  state.delete('side-panel/sections')
+  await fire('turn.complete')
+  expect(drawn.length).toBe(2 * count)
+  await fire('session.load')
+  expect(drawn.length).toBe(3 * count)
+  state.delete('side-panel/sections') // lost after the push of the load
+  for (const wake of waits) wake()
+  await settle()
+  expect(drawn.length).toBe(4 * count)
+})

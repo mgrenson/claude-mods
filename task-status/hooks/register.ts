@@ -10,6 +10,10 @@ const COST = { plugin: 'collect-usage', key: 'usage' } as const
 const GH = { plugin: 'github-link', key: 'pr' } as const
 // Title of the session, published by session-labels, read without a dependency: the task title is shown only without it.
 const NOW = { plugin: 'session-labels', key: 'now' } as const
+// Sections held by side-panel, read without a dependency: one lost there (swapped conversation) is pushed again.
+const SECTIONS = { plugin: 'side-panel', key: 'sections' } as const
+// After a swapped conversation, read once more: its labels are noted, and a section lost meanwhile comes back.
+const LOAD_RETRY_MS = 3_000
 // A Bash command that may change the task of the session or its state.
 const STATUS_COMMAND = /\btask-status\b/
 // Contributions to the zones of side-panel, all removed when the session has no task.
@@ -165,10 +169,17 @@ async function repush($: EngineInterface): Promise<void> {
   if (pane) await push($, sectionsOf(pane, await readUsage($), await hasGithubPr($), display, await sessionTitle($)))
 }
 
-// Pushes the sections when they changed (all of them after a reload: nothing pushed yet), removes the ones gone.
+// Whether side-panel still holds these sections: the same content is skipped only then.
+async function isHeld($: EngineInterface, sections: PanelSection[]): Promise<boolean> {
+  const held = (await $.state.get(SECTIONS as never)) as { value?: { value?: PanelSection[] } }
+  const ids = new Set((held.value?.value ?? []).map(one => one.id))
+  return sections.every(one => ids.has(one.id))
+}
+
+// Pushes the sections when they changed or side-panel lost one (all of them after a reload: nothing pushed yet), removes the ones gone.
 async function push($: EngineInterface, sections: PanelSection[]): Promise<void> {
   const json = JSON.stringify(sections)
-  if (json === pushedJson) return
+  if (json === pushedJson && (await isHeld($, sections))) return
   const ids = new Set(sections.map(one => one.id))
   try {
     for (const one of sections) await $.panel.section(one)
@@ -371,7 +382,10 @@ export const register: Register = (on, options) => {
 
   on('session.load', async ($, e, next) => {
     const loaded = await next(e)
-    if (!loaded.skip) void reload($)
+    if (!loaded.skip) {
+      void reload($)
+      void $.clock.sleep(LOAD_RETRY_MS).then(() => refresh($))
+    }
     return loaded
   })
 

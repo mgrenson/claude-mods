@@ -10,6 +10,10 @@ const NOW = { plugin: 'session-labels', key: 'now' } as const
 const TASK = { plugin: 'task-status', key: 'pane' } as const
 // Branch shown by side-panel (Branch row), read without a dependency: the branch of the task is shown only when it differs.
 const BASE = { plugin: 'side-panel', key: 'base' } as const
+// Sections held by side-panel, read without a dependency: one lost there (swapped conversation) is pushed again.
+const SECTIONS = { plugin: 'side-panel', key: 'sections' } as const
+// After a swapped conversation, read once more: its labels are noted, and a section lost meanwhile comes back.
+const LOAD_RETRY_MS = 3_000
 // odoo-links: pushed by older versions, removed
 const IDS = ['odoo-head', 'odoo-links'] as const
 
@@ -79,9 +83,16 @@ async function repush($: EngineInterface): Promise<void> {
   if (odoo) await push($, await sectionsNow($, odoo))
 }
 
+// Whether side-panel still holds these sections: the same content is skipped only then.
+async function isHeld($: EngineInterface, sections: PanelSection[]): Promise<boolean> {
+  const held = (await $.state.get(SECTIONS as never)) as { value?: { value?: PanelSection[] } }
+  const ids = new Set((held.value?.value ?? []).map(one => one.id))
+  return sections.every(one => ids.has(one.id))
+}
+
 async function push($: EngineInterface, sections: PanelSection[]): Promise<void> {
   const json = JSON.stringify(sections)
-  if (json === pushedJson) return
+  if (json === pushedJson && (await isHeld($, sections))) return
   const ids = new Set(sections.map(one => one.id))
   try {
     for (const one of sections) await $.panel.section(one)
@@ -157,6 +168,7 @@ export const register: Register = on => {
       pushedJson = ''
       watched = undefined
       void refresh($)
+      void $.clock.sleep(LOAD_RETRY_MS).then(() => refresh($))
     }
     return loaded
   })

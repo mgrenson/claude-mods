@@ -6,6 +6,10 @@ const LOCAL = { plugin: 'session-labels-odoo-mgr', key: 'local' } as const
 // State of the Odoo session, published by session-labels-odoo (dependency).
 const ODOO = { plugin: 'session-labels-odoo', key: 'odoo' } as const
 const ID = 'odoo-local'
+// Sections held by side-panel, read without a dependency: one lost there (swapped conversation) is pushed again.
+const SECTIONS = { plugin: 'side-panel', key: 'sections' } as const
+// After a swapped conversation, read once more: its labels are noted, and a section lost meanwhile comes back.
+const LOAD_RETRY_MS = 3_000
 
 // Module state: starts over on a reload.
 let optionEnv: Record<string, string> = {} // options for local_url.py, as CLAUDE_PLUGIN_OPTION_<KEY> (options.py)
@@ -44,9 +48,16 @@ async function refresh($: EngineInterface): Promise<void> {
   }
 }
 
+// Whether side-panel still holds these sections: the same content is skipped only then.
+async function isHeld($: EngineInterface, sections: PanelSection[]): Promise<boolean> {
+  const held = (await $.state.get(SECTIONS as never)) as { value?: { value?: PanelSection[] } }
+  const ids = new Set((held.value?.value ?? []).map(one => one.id))
+  return sections.every(one => ids.has(one.id))
+}
+
 async function push($: EngineInterface, sections: PanelSection[]): Promise<void> {
   const json = JSON.stringify(sections)
-  if (json === pushedJson) return
+  if (json === pushedJson && (await isHeld($, sections))) return
   try {
     if (sections.length) for (const one of sections) await $.panel.section(one)
     else await $.panel.remove({ id: ID })
@@ -76,6 +87,17 @@ export const register: Register = (on, options) => {
     const started = await next(e)
     void refresh($)
     return started
+  })
+
+  // /clear, /resume, /branch, a rewind: another session id -> read again and its section given again.
+  on('session.load', async ($, e, next) => {
+    const loaded = await next(e)
+    if (!loaded.skip) {
+      pushedJson = ''
+      void refresh($)
+      void $.clock.sleep(LOAD_RETRY_MS).then(() => refresh($))
+    }
+    return loaded
   })
 
   // The task DB (and its port) may be created during a turn.

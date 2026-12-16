@@ -63,7 +63,8 @@ What it pushes uses the block vocabulary of side-panel ([README](../side-panel/R
   priority: 10 })`, soft call); the origin of its labels is the name of that command file
 - `$.state` `{task-status, pane}` = `task-status pane --json` (title, phases in the order of the flow with passes and
   waits, badges, next, PR; `{}` without a task), contract in `types/index.d.ts`; read again at session start, at the
-  end of each turn, after a Bash `task-status` command, after a skill launched and when the labels `task` / `file` of session-labels change
+  end of each turn, after a Bash `task-status` command, after a skill launched and when the labels `task` / `file` of session-labels change,
+  and after a swapped conversation (`session.load`: /clear, /resume, /branch, rewind; once more 3 s later); a section side-panel no longer holds is pushed again at the next read
 - sections pushed to side-panel (`$.panel.section`): zones `head` (task title, only when the session has no title: `$.state` `{session-labels, now}`; `closed`, warning), `links` (PR), `status` (pills, progress,
   phases; inline: phases on top, pills and count on the shared line), `next` (next action; inline: bottom), `details`
   (registered title when another one is shown); removed when the session has no task

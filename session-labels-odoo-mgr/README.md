@@ -19,7 +19,7 @@ Without that folder (default missing, or no `statusline_odoo` in it) the plugin 
 ## What it does
 
 - `local_url.py <client> [<task_id>] [--cwd <dir>]` -> `{url}`, `{}` (no local instance) or `{error}`: the URL given by `statusline_odoo.local_url(cwd, name)` with `name` = `odoo/<client>/<task_id> : local` (or `odoo/<client> : local` without a task; the subject is required, session-labels reads no name without one); the rule that finds the instance lives in that helper, not here
-- module: reads `{session-labels-odoo, odoo}` (client, task) at `session.start`, at each end of turn (the task DB may be created meanwhile) and when its client / task change; runs `local_url.py` with the options as `CLAUDE_PLUGIN_OPTION_<KEY>`; no client -> `{}`; `$.state` `{session-labels-odoo-mgr, local}` (`{url}`, written only when it changed); side-panel (soft call): row `Local` (value = the URL without `http(s)://`, as a link) in the zone `links`, order 1; inline: `Local` link in the zone `line`
+- module: reads `{session-labels-odoo, odoo}` (client, task) at `session.start`, at each end of turn (the task DB may be created meanwhile), when its client / task change and after a swapped conversation (`session.load`: /clear, /resume, /branch, rewind; once more 3 s later); a row side-panel no longer holds is pushed again at the next read; runs `local_url.py` with the options as `CLAUDE_PLUGIN_OPTION_<KEY>`; no client -> `{}`; `$.state` `{session-labels-odoo-mgr, local}` (`{url}`, written only when it changed); side-panel (soft call): row `Local` (value = the URL without `http(s)://`, as a link) in the zone `links`, order 1; inline: `Local` link in the zone `line`
 
 ## Files
 

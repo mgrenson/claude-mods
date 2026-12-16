@@ -221,12 +221,12 @@ test('a swapped conversation (session.load): read again (gh too) and drawn again
   }
   const $ = {
     state: {
-      get: async (one: { plugin: string; key: string }) => ({ value: state.get(`${one.plugin}/${one.key}`) }),
+      get: async (one: { plugin: string; key: string }) => ({ value: one.key === 'sections' ? { value: drawn } : state.get(`${one.plugin}/${one.key}`) }),
       set: async (one: { plugin: string; key: string }, value: unknown) => void state.set(`${one.plugin}/${one.key}`, value),
     },
     process: { run },
     session: { cwd: async () => '/repo' },
-    clock: { now: async () => 1_000_000, every: () => {} },
+    clock: { now: async () => 1_000_000, every: () => {}, sleep: () => new Promise<void>(() => {}) },
     panel: { section: async (one: unknown) => void drawn.push(one), remove: async () => {} },
   }
   const gh = () => argvs.filter(argv => argv[0] === 'gh').length
@@ -241,4 +241,50 @@ test('a swapped conversation (session.load): read again (gh too) and drawn again
   expect([drawn.length, gh()]).toEqual([1, 1])
   await fire('session.load')
   expect([drawn.length, gh()]).toEqual([2, 2])
+})
+
+test('a section lost by side-panel: pushed again with the same content, at the next turn and after a swapped conversation', async () => {
+  const hooks: Record<string, (...args: never[]) => Promise<unknown>> = {}
+  register(((name: string, ...rest: never[]) => void (hooks[name] = rest.at(-1)!)) as never, {} as never)
+  const state = new Map<string, unknown>()
+  const drawn: string[] = []
+  const waits: (() => void)[] = []
+  const held = () => ((state.get('side-panel/sections') as { value: { id: string }[] } | undefined)?.value ?? [])
+  const $ = {
+    plugin: { root: '/p' },
+    sessionLabels: { cli: () => '/sl', resolvers: async () => {} },
+    session: { id: async () => 'abc-1', cwd: async () => '/repo' },
+    clock: { now: async () => 1_000_000, every: () => {}, sleep: () => new Promise<void>(resolve => void waits.push(resolve)) },
+    state: {
+      get: async (one: { plugin: string; key: string }) => ({ value: state.get(`${one.plugin}/${one.key}`) }),
+      set: async (one: { plugin: string; key: string }, value: unknown) => void state.set(`${one.plugin}/${one.key}`, value),
+    },
+    process: { run: async (argv: string[]) => ({ exitCode: 0, stdout: argv[0] === 'gh' ? JSON.stringify([LISTED]) : argv.includes('remote') ? 'git@github.com:odoo-ps/acme.git\n' : argv.includes('branch') ? '18.0-fix\n' : 'abc\n' }) },
+    githubLink: { watch: async () => {} },
+    panel: {
+      section: async (one: { id: string }) => {
+        drawn.push(one.id)
+        state.set('side-panel/sections', { value: [...held().filter(other => other.id !== one.id), one] })
+      },
+      remove: async () => {},
+    },
+  }
+  const fire = async (name: string) => {
+    await hooks[name]!($ as never, {} as never, (async () => ({})) as never)
+    await settled()
+  }
+  await fire('turn.complete')
+  const count = drawn.length
+  expect(count).toBeGreaterThan(0)
+  await fire('turn.complete')
+  expect(drawn.length).toBe(count) // still there: nothing pushed
+  state.delete('side-panel/sections')
+  await fire('turn.complete')
+  expect(drawn.length).toBe(2 * count)
+  await fire('session.load')
+  expect(drawn.length).toBe(3 * count)
+  state.delete('side-panel/sections') // lost after the push of the load
+  for (const wake of waits) wake()
+  await settled()
+  expect(drawn.length).toBe(4 * count)
 })

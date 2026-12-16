@@ -14,6 +14,10 @@ const REMOTE_RE = /^(?:git@github\.com:|ssh:\/\/git@github\.com\/|https:\/\/(?:[
 // gh is asked at most once a minute for the same target (a turn, the timer).
 const TTL_MS = 60_000
 const ID = 'github-link'
+// Sections held by side-panel, read without a dependency: one lost there (swapped conversation) is pushed again.
+const SECTIONS = { plugin: 'side-panel', key: 'sections' } as const
+// After a swapped conversation, read once more: its labels are noted, and a section lost meanwhile comes back.
+const LOAD_RETRY_MS = 3_000
 
 // Module state: starts over on a reload.
 let isReading = false
@@ -179,9 +183,16 @@ async function repush($: EngineInterface): Promise<void> {
   await push($, sectionsOf(((await $.state.get(PR)).value ?? null) as GithubPr, ((await $.state.get(REPO)).value ?? null) as GithubRepo))
 }
 
+// Whether side-panel still holds these sections: the same content is skipped only then.
+async function isHeld($: EngineInterface, sections: PanelSection[]): Promise<boolean> {
+  const held = (await $.state.get(SECTIONS as never)) as { value?: { value?: PanelSection[] } }
+  const ids = new Set((held.value?.value ?? []).map(one => one.id))
+  return sections.every(one => ids.has(one.id))
+}
+
 async function push($: EngineInterface, sections: PanelSection[]): Promise<void> {
   const json = JSON.stringify(sections)
-  if (json === pushedJson) return
+  if (json === pushedJson && (await isHeld($, sections))) return
   try {
     if (sections.length) for (const one of sections) await $.panel.section(one)
     else await $.panel.remove({ id: ID })
@@ -292,6 +303,7 @@ export const register: Register = on => {
       lastRead = { target: '', at: 0 }
       redraw = () => repush($)
       void refresh($, true)
+      void $.clock.sleep(LOAD_RETRY_MS).then(() => refresh($))
     }
     return loaded
   })
