@@ -21,12 +21,12 @@ Claude Code plugin (TypeScript module only): GitHub repo and branch of the sessi
 What you see, docked in the pane (zone `links`, with the rows of the other plugins, values in the column shared by the pane):
 
 ```
-Repo      odoo-ps/psbe-bozar
-Branch    18.0-bozar-6523511-mgr
+Repo      odoo-ps/psbe-acme
+Branch    18.0-acme-4321
 PR        #12 Approved
 ```
 
-and above the prompt: `PR #12 ↗` (else `psbe-bozar ↗`). Nothing is shown outside a GitHub repo; without side-panel the state is only in `$.state`.
+and above the prompt: `PR #12 ↗` (else `psbe-acme ↗`). Nothing is shown outside a GitHub repo; without side-panel the state is only in `$.state`.
 
 ## API for other plugins: `$.githubLink`
 

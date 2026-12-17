@@ -26,7 +26,7 @@ test('target: a ref first, else a dir, else the cwd', () => {
 })
 
 test('repo of a GitHub remote, ssh or https', () => {
-  expect(repoOf('git@github.com:odoo-ps/psbe-bozar.git\n')).toBe('odoo-ps/psbe-bozar')
+  expect(repoOf('git@github.com:odoo-ps/psbe-acme.git\n')).toBe('odoo-ps/psbe-acme')
   expect(repoOf('https://github.com/mgrenson/claude-mods')).toBe('mgrenson/claude-mods')
   expect(repoOf('https://x-access-token:t@github.com/o/r.git')).toBe('o/r')
   expect(repoOf('ssh://git@github.com/o/r.git')).toBe('o/r')
