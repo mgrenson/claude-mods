@@ -16,6 +16,7 @@ const KEEP_DEBUG: readonly Action[] = ['restart', 'update']
 const POLL_MS = 1_000
 const POLL_UPDATE_MS = 3_000
 const FOLLOW_MAX_MS = 30 * 60_000 // an update of many modules takes minutes
+const FOLLOW_MISSES = 5 // failed reads in a row that end the follow
 const HOVER_MAX = 12 // modules listed in the card
 const SLOW_MS = 60_000 // stop / restart wait up to 30 s for the old server
 // Sections held by side-panel, read without a dependency: one lost there (swapped conversation) is pushed again.
@@ -168,13 +169,19 @@ const isMoving = (server: OdooServer) => server.state === 'starting' || server.s
 // Reads status after an action while modules are updated or Odoo starts; ended by another action or another task.
 async function follow($: EngineInterface, key: string, server: OdooServer): Promise<void> {
   const mine = ++followed
+  let misses = 0
   for (let spent = 0; isMoving(server) && spent < FOLLOW_MAX_MS; ) {
     const wait = server.state === 'updating' ? POLL_UPDATE_MS : POLL_MS
     await $.clock.sleep(wait)
     spent += wait
     if (mine !== followed || taskKey(await odooSession($)) !== key) return
     const read = await runServer($, ['status'], key)
-    if (!read.server || mine !== followed) return
+    if (mine !== followed) return
+    if (!read.server) {
+      if (++misses >= FOLLOW_MISSES) return
+      continue
+    }
+    misses = 0
     server = read.server
     await applyServer($, server)
   }

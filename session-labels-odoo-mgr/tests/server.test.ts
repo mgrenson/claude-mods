@@ -220,3 +220,15 @@ test('debug: started under debugpy, its port shown, kept by restart and -u', asy
   await t.press('update')
   expect(restarts()).toEqual(['--debug acme-4321 --json', 'acme-4321 --json', '--debug acme-4321 --json', '--update --debug acme-4321 --json'])
 })
+
+test('a failed read of the status does not end the follow, five in a row do', async () => {
+  const once = setup({ status: [{ state: 'stopped' }, 'missing', { error: 'busy' }, { state: 'running' }], start: [{ state: 'starting' }] })
+  await once.fire('turn.complete')
+  await once.press('start')
+  expect(once.last().state?.text).toBe('running')
+  const gone = setup({ status: [{ state: 'stopped' }, 'missing'], start: [{ state: 'starting' }] })
+  await gone.fire('turn.complete')
+  gone.calls.length = 0
+  await gone.press('start')
+  expect(gone.verbs().filter(one => one.startsWith('status')).length).toBe(5)
+})
