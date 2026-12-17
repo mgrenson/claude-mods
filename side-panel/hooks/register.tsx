@@ -380,7 +380,7 @@ export function isJoined(before: PanelBlock, block: PanelBlock): boolean {
 export function isRuled(before: PanelSection[], after: PanelSection[]): boolean {
   if (before[0]!.zone === 'session' && groupOf(after[0]!.zone) === 'head') return false
   const first = after[0]!.blocks
-  const opensOnBar = first[0]?.type === 'progress' || (first[1] !== undefined && isJoined(first[0]!, first[1]))
+  const opensOnBar = first[0]?.type === 'progress' || (first[0]?.type === 'pills' && first[1]?.type === 'progress')
   return !opensOnBar && first[0]?.type !== 'callout' && before.at(-1)!.blocks.at(-1)?.type !== 'callout'
 }
 

@@ -315,6 +315,7 @@ test('a rule between zones, not beside a progress bar or a frame; a count row jo
   expect(isRuled(zone(text), zone(pills, text))).toBe(true)
   expect(isRuled(zone(text), zone(callout))).toBe(false)
   expect(isRuled(zone(callout), zone(text))).toBe(false)
+  expect(isRuled(zone(text), zone({ type: 'state', icon: '●', text: 'running' }, { type: 'actions', actions: [] }))).toBe(true)
   const at = (name: string): PanelSection[] => [{ id: 'x', zone: name as never, order: 0, blocks: [text] }]
   expect(isRuled(at('session'), at('head'))).toBe(false)
   expect(isRuled(at('session'), at('links'))).toBe(false)
