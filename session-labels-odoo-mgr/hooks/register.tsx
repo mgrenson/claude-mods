@@ -7,10 +7,12 @@ const LOCAL = { plugin: 'session-labels-odoo-mgr', key: 'local' } as const
 const ODOO = { plugin: 'session-labels-odoo', key: 'odoo' } as const
 const ID = 'odoo-local'
 // Pending text shown while stop / restart block (they wait for the old server to exit).
-const PENDING = { start: 'starting', restart: 'restarting', stop: 'stopping', update: 'updating' } as const
+const PENDING = { start: 'starting', restart: 'restarting', stop: 'stopping', update: 'updating', debug: 'starting debug' } as const
 type Action = keyof typeof PENDING
-// `update` forces the module update, whether the server runs or not.
-const COMMANDS: Record<Action, string[]> = { start: ['start'], stop: ['stop'], restart: ['restart'], update: ['restart', '--update'] }
+// `update` forces the module update and `debug` runs Odoo under debugpy, whether the server runs or not.
+const COMMANDS: Record<Action, string[]> = { start: ['start'], stop: ['stop'], restart: ['restart'], update: ['restart', '--update'], debug: ['restart', '--debug'] }
+// A server in debug stays in debug when restarted; stop then start leaves it.
+const KEEP_DEBUG: readonly Action[] = ['restart', 'update']
 const POLL_MS = 1_000
 const POLL_UPDATE_MS = 3_000
 const FOLLOW_MAX_MS = 30 * 60_000 // an update of many modules takes minutes
@@ -137,13 +139,14 @@ const START: PanelAction = { id: 'start', label: '▶ start', tone: 'success' }
 const STOP: PanelAction = { id: 'stop', label: '■ stop', tone: 'error' }
 const RESTART: PanelAction = { id: 'restart', label: '↻ restart', tone: 'warning' }
 const UPDATE: PanelAction = { id: 'update', label: '-u' }
+const DEBUG: PanelAction = { id: 'debug', label: 'debug' } // dropped when already in debug
 const LOGS_BUTTON: PanelAction = { id: 'logs', label: 'logs ↗' } // a link to the log file, dropped without one
 const BUTTONS: Record<OdooServer['state'], PanelAction[]> = {
-  stopped: [START, UPDATE],
-  failed: [START, UPDATE, LOGS_BUTTON],
+  stopped: [START, UPDATE, DEBUG],
+  failed: [START, UPDATE, DEBUG, LOGS_BUTTON],
   updating: [STOP, LOGS_BUTTON],
   starting: [STOP, LOGS_BUTTON],
-  running: [STOP, RESTART, UPDATE, LOGS_BUTTON],
+  running: [STOP, RESTART, UPDATE, DEBUG, LOGS_BUTTON],
   external: [],
 }
 
@@ -154,9 +157,9 @@ function serverBlocks(server: OdooServer, url: string, href: string): PanelBlock
   const count = server.state === 'updating' && modules.length ? ` (${modules.length} module${modules.length > 1 ? 's' : ''})` : ''
   const hover = modules.length > HOVER_MAX ? [...modules.slice(0, HOVER_MAX - 1), `... ${modules.length - HOVER_MAX + 1} more`] : modules
   const value = server.state === 'failed' ? { value: server.error ?? '' } : server.state === 'updating' ? {} : { value: url, href }
-  const state: PanelBlock = { type: 'state', icon, text: `${server.state}${count}`, tone, ...value, ...(hover.length ? { hover } : {}) }
+  const state: PanelBlock = { type: 'state', icon, text: `${server.state}${count}${server.debug ? ` (debug :${server.debug})` : ''}`, tone, ...value, ...(hover.length ? { hover } : {}) }
   const logHref = server.log && `file://${server.log.split('/').map(encodeURIComponent).join('/')}`
-  const actions = BUTTONS[server.state].flatMap(one => (one !== LOGS_BUTTON ? [one] : logHref ? [{ ...one, href: logHref }] : []))
+  const actions = BUTTONS[server.state].filter(one => one !== DEBUG || !server.debug).flatMap(one => (one !== LOGS_BUTTON ? [one] : logHref ? [{ ...one, href: logHref }] : []))
   return actions.length ? [state, { type: 'actions', actions }] : [state]
 }
 
@@ -187,7 +190,8 @@ async function act($: EngineInterface, action: Action): Promise<void> {
     if (!key) return
     const local = ((await $.state.get(LOCAL)).value ?? {}) as OdooLocal
     await applyServer($, local.server ?? { state: 'stopped', port: 0, pid: null }, PENDING[action])
-    const done = await runServer($, COMMANDS[action], key, action === 'start' ? 15_000 : SLOW_MS)
+    const command = local.server?.debug && KEEP_DEBUG.includes(action) ? [...COMMANDS[action], '--debug'] : COMMANDS[action]
+    const done = await runServer($, command, key, action === 'start' ? 15_000 : SLOW_MS)
     if (done.error) $.ui.toast(done.error)
     // the command rechecks the real state: on an error, show what is there now
     const shown = done.server ?? (await runServer($, ['status'], key)).server

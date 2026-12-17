@@ -20,19 +20,20 @@ Without that folder (default missing, or no `statusline_odoo` in it) the plugin 
 
 - `local_url.py <client> [<task_id>] [--cwd <dir>]` -> `{url}`, `{}` (no local instance) or `{error}`: the URL given by `statusline_odoo.local_url(cwd, name)` with `name` = `odoo/<client>/<task_id> : local` (or `odoo/<client> : local` without a task; the subject is required, session-labels reads no name without one); the rule that finds the instance lives in that helper, not here
 - module: reads `{session-labels-odoo, odoo}` (client, task) at `session.start`, at each end of turn (the task DB may be created meanwhile), when its client / task change and after a swapped conversation (`session.load`: /clear, /resume, /branch, rewind; once more 3 s later); a row side-panel no longer holds is pushed again at the next read; runs `local_url.py` with the options as `CLAUDE_PLUGIN_OPTION_<KEY>`; no client -> `{}`; `$.state` `{session-labels-odoo-mgr, local}` (`{url}`, written only when it changed); side-panel (soft call): row `Local` (value = the URL without `http(s)://`, as a link) in the zone `links`, order 1; inline: `Local` link in the zone `line`
-- local server (only with a task and a URL; the command `odoo-local` on the PATH, else the plain link stays, no error): `odoo-local status <client>-<task> --json` -> `{state: stopped|updating|starting|running|failed|external, port, pid, error?, modules?, log?}`, read where the row is read (no timer); the block `Local server` (zone `server`) replaces the row:
+- local server (only with a task and a URL; the command `odoo-local` on the PATH, else the plain link stays, no error): `odoo-local status <client>-<task> --json` -> `{state: stopped|updating|starting|running|failed|external, port, pid, error?, modules?, debug?, log?}`, read where the row is read (no timer); the block `Local server` (zone `server`) replaces the row:
 
 | state | after it | buttons |
 |---|---|---|
-| `○ stopped` | link | `▶ start` `-u` |
+| `○ stopped` | link | `▶ start` `-u` `debug` |
 | `● updating (N modules)` | - | `■ stop` `logs ↗` |
 | `● starting` | link | `■ stop` `logs ↗` |
-| `● running` | link | `■ stop` `↻ restart` `-u` `logs ↗` |
-| `✗ failed` | error | `▶ start` `-u` `logs ↗` |
+| `● running` | link | `■ stop` `↻ restart` `-u` `debug` `logs ↗` |
+| `✗ failed` | error | `▶ start` `-u` `debug` `logs ↗` |
 | `● external` (port used by another process) | link | none |
 
 - modules of an update, running or failed: card under the pointer (12 lines at most)
 - start / restart update the modules by themselves when the code is ahead of the DB (done by `odoo-local`); `-u` forces it (`restart --update`), for a change without a version bump
+- `debug` (`restart --debug`): Odoo under debugpy, `● running (debug :<port>)`, to attach PyCharm ("Attach to DAP") or VS Code; kept by `↻ restart` and `-u`, left by stop then start
 - press (`ui.press` of side-panel, `odoo-local/<action>`): `odoo-local start|stop|restart <client>-<task> --json` (stop / restart wait for the old server: timeout 60 s, `stopping` / `restarting` without buttons meanwhile), the returned state is shown, then status is read every second while `starting`, every 3 s while `updating`, 30 min at most; another action or a task change ends it; a press while a command runs is ignored; an `error` returned is a toast and the block shows the real state
 - `logs ↗`: link `file://` to the log file (`log` of the status), opened by the terminal in the default editor (ctrl+click), also from a sandbox; no `log` -> no link
 - the inline form (zone `line`) keeps the link only, without state or buttons
