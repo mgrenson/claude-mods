@@ -239,6 +239,13 @@ def git_branch(folder):
     return git(folder, "branch", "--show-current")
 
 
+def stacked_base(folder, branch):
+    """Return the branch a task branch is stacked on (git config branch.<branch>.cl-base), or '' (none, or gone from
+    origin: merged and deleted)."""
+    base = git(folder, "config", "--get", f"branch.{branch}.cl-base") if branch else ""
+    return base if base and git(folder, "rev-parse", "-q", "--verify", f"refs/remotes/origin/{base}") else ""
+
+
 def main_repo(folder):
     """Return the main repo (realpath) of a git worktree or repo, or ''."""
     common = git(folder, "rev-parse", "--path-format=absolute", "--git-common-dir")
@@ -464,7 +471,12 @@ def context_text(client, task_id, cwd, title, settings):
         lines.append(f"WARNING: no worktree for this task, the session is in the main repo {repo}. Never commit on "
                      f"its default branch: switch to the task branch first (existing, or created from "
                      f"origin/{base or '<default branch>'}) or ask me.")
-    if base and (worktree or in_repo):
+    stacked = stacked_base(worktree, git_branch(worktree)) if worktree else ""
+    if stacked:
+        lines.append(f"Task stacked on another branch: base branch of the task = {stacked} (not the repo default) -> "
+                     f"PR to it (`gh pr create --base {stacked}`), diff, review, merge-base and fixup merges on "
+                     f"`origin/{stacked}`.")
+    elif base and (worktree or in_repo):
         lines.append(f"Repo shared between projects: base branch of the client = {base} (not the repo default) -> "
                      f"PR to it (`gh pr create --base {base}`), merge-base and fixup merges on `origin/{base}`.")
     if title:

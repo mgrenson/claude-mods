@@ -200,6 +200,18 @@ class TestOdoo(unittest.TestCase):
         self.assertIn("base branch of the client = saas-17.4-acme", text)
         self.assertIn("`gh pr create --base saas-17.4-acme`", text)
 
+    def test_context_stacked(self):
+        wt = self.worktree()
+        git("-C", self.repo, "config", "branch.18.0-1234567-x.cl-base", "18.0-group")
+        self.assertNotIn("stacked", self.context(wt))  # not on origin (any more): ignored
+        git("-C", self.repo, "update-ref", "refs/remotes/origin/18.0-group", "HEAD")
+        touch(f"{self.dir}/clients/acme/CLAUDE.md", f"- ODOO_VERSION : odoo18\n- ADDONS_PATH : {self.repo}\n"
+                                                     "- BRANCH : 18.0-acme\n")
+        text = self.context(wt)
+        self.assertIn("base branch of the task = 18.0-group", text)
+        self.assertIn("`gh pr create --base 18.0-group`", text)
+        self.assertNotIn("18.0-acme", text)  # one base only
+
     def test_context_main_repo(self):
         os.makedirs(f"{self.repo}/addons")
         text = self.context(f"{self.repo}/addons", "odoo/acme/1234567 : analysis - x")
