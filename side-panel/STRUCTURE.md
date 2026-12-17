@@ -6,7 +6,7 @@ nothing. Without them, side-panel shows only the session section.
 
 | plugin | role in the pane | publishes (`$.state`) | zones filled |
 |---|---|---|---|
-| **side-panel** | layout (zones, one label column for every row), block drawing, usage and session sections, `/panel` | `sections` (what was pushed), `base` (cwd, branch, model id, name and effort), `usage` (context, quotas 5h / 7d) | `usage` (order 0), `session` |
+| **side-panel** | layout (zones, one label column for every row), block drawing, usage and session sections, `/panel` | `sections` (what was pushed), `base` (cwd, branch, model id, name and effort), `usage` (context, quotas 5h / 7d), `action` (last press of a row button: `{section, row, action, nonce}`) | `usage` (order 0), `session` |
 | **session-labels** | session title and labels valid now | `now` = `{title, labels}` | none (read by side-panel) |
 | **task-status** | task of the session: title, phases (with cost and orchestrator / agents bar when collect-usage is there), pills, next, PR; `/task` | `pane` (`task_status.py pane --json`) | `head`, `links` (order 10: PR row, only without github-link), `status`, `next`, `details` |
 | **task-status-odoo-ps** | gives its `profiles/` folder to task-status (`$.taskStatus.profiles`, at each session start); no section | none | none |
@@ -136,4 +136,5 @@ frame, after one that ends on a frame.
 - task-status gives the `pr` field of the task to github-link (`ref`, takes priority). github-link publishes `pr`; task-status
   hears its write and runs `task_status.py github` (phases of the `github` mapping of the profile, field `pr`, origin
   `github`), then reads the task again.
+- Buttons on a row (`actions` of a `rows` row): a press is written by side-panel to `{side-panel, action}` with the id of the section; the owner of the section hears it with `state.set` and acts (side-panel runs nothing). A new press is a new write (`nonce`).
 - No component writes into the data of another: each one publishes, the reader decides.

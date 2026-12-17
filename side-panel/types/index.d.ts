@@ -17,10 +17,17 @@ export type PanelSegment = { value: number; tone: PanelTone }
 export type PanelItem = PanelText & { icon?: string; notes?: PanelText[]; value?: string; bar?: PanelSegment[] }
 
 /**
- * A row `label  value`: `text` is the label (its tone and weight), `value` is drawn in `valueTone` (else the tone of
- * the row), as a link when `href` is set, then its `notes` (a countdown, a hint).
+ * A button at the end of a row: `id` names it for the section's owner, `label` is drawn, `tone` colors the label.
+ * Pressed, it writes `{side-panel, action}` (`PanelPress`).
  */
-export type PanelRow = PanelText & { value: string; valueTone?: PanelTone; href?: string; notes?: PanelText[] }
+export type PanelAction = { id: string; label: string; tone?: PanelTone }
+
+/**
+ * A row `label  value`: `text` is the label (its tone and weight), `value` is drawn in `valueTone` (else the tone of
+ * the row), as a link when `href` is set, then its `notes` (a countdown, a hint: a note `●` in a tone is a state dot),
+ * then its `actions` (buttons, always kept whole: the value is cut first).
+ */
+export type PanelRow = PanelText & { value: string; valueTone?: PanelTone; href?: string; notes?: PanelText[]; actions?: PanelAction[] }
 
 /**
  * A block of a section: data only, drawn by side-panel. In the inline placement (above the prompt)
@@ -85,6 +92,14 @@ export type Panel = {
 }
 
 /**
+ * The last press of an action button, written to `{side-panel, action}`: the id of the section that holds the row,
+ * the label (`text`) of the row, the id of the action. `nonce` grows with each press, so two identical presses are
+ * two different writes. Hear it with `on('state.set', { plugin: 'side-panel', key: 'action' }, ...)` and act on the
+ * ones whose `section` is yours.
+ */
+export type PanelPress = { section: string; row: string; action: string; nonce: number }
+
+/**
  * What side-panel finds out itself for its base section: `model` is the id, `modelLabel` its name as /model shows it
  * (absent for a model the engine has no name for), `effort` the level of the last main request (absent before it, or
  * on a model without effort).
@@ -102,6 +117,6 @@ declare module 'claude-code' {
     panel: Panel
   }
   interface PluginState {
-    'side-panel': { sections: Shaped<PanelSection[]>; base: PanelBase; usage: PanelUsage }
+    'side-panel': { sections: Shaped<PanelSection[]>; base: PanelBase; usage: PanelUsage; action: PanelPress | undefined }
   }
 }

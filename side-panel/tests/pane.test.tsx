@@ -69,6 +69,7 @@ function engine(on: Parameters<TestBody>[1], context: unknown = CONTEXT, opened:
   on('clock.now', () => ({ value: NOW }))
   on('clock.every', (_$, e) => (ticks.push((e as { ms: number }).ms), { value: {} as never }))
   on('process.run', () => ({ value: { exitCode: branch ? 0 : 128, stdout: branch, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
+  return state
 }
 
 // What task-status pushes: one contribution per zone.
@@ -513,4 +514,70 @@ test('repeated rows: one per label and value, the linked one kept, else the last
   expect(b2?.blocks).toEqual([{ type: 'rows', rows: [{ text: 'Path', tone: 'dim', value: '~/x' }] }])
   expect(o2?.blocks).toEqual(odoo.blocks)
   expect(withoutRepeatedRows([base, { ...odoo, blocks: [{ type: 'rows', rows: [row('other')] }] }])[0]?.blocks).toEqual(base.blocks)
+})
+
+// A row with buttons: the Local row of session-labels-odoo-mgr.
+const LOCAL: PanelSection = {
+  id: 'odoo-local',
+  zone: 'links',
+  order: 1,
+  blocks: [{
+    type: 'rows',
+    rows: [
+      { text: 'Local', tone: 'dim', value: 'localhost:18105', valueTone: 'default', notes: [{ text: '●', tone: 'success' }], actions: [{ id: 'stop', label: 'Stop', tone: 'error' }, { id: 'logs', label: 'Logs' }] },
+      { text: 'PR', tone: 'dim', value: '#88' },
+    ],
+  }],
+}
+
+// Listens like a contributing mod: the presses of its own section, kept in its own $.state value.
+const LISTENER = {
+  name: 'listener',
+  register(on: Parameters<TestBody>[1]) {
+    on('state.set', { plugin: 'side-panel', key: 'action' }, async ($, e, next) => {
+      const done = await next(e)
+      const heard = (e.value as { section: string; action: string } | undefined)
+      if (heard?.section === 'odoo-local') {
+        const log = { plugin: 'listener', key: 'heard' } as never
+        const held = ((await $.state.get(log)) as { value?: string[] }).value ?? []
+        await $.state.set(log, [...held, heard.action] as never)
+      }
+      return done
+    })
+  },
+}
+
+test('a row with actions draws its buttons; a press writes {side-panel, action}, seen by another plugin; identical presses both land', { plugins: [LISTENER] }, async ($, on) => {
+  const state = engine(on, CONTEXT, [], [LOCAL])
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    expect((await ui.find({ key: 'odoo-local/Local/stop' }))?.text).toContain('Stop')
+    expect((await ui.find({ key: 'odoo-local/Local/logs' }))?.text).toContain('Logs')
+    expect((await ui.find({ type: 'Text', text: /^localhost:18105$/ }))?.text).toBe('localhost:18105')
+    expect((await ui.find({ type: 'Text', text: /^●$/ }))?.text).toBe('●')
+    // The row without actions is drawn as before: its value, no button
+    expect((await ui.find({ type: 'Text', text: /^#88$/ }))?.text).toBe('#88')
+    expect(await ui.find({ key: 'odoo-local/PR/stop' })).toBeUndefined()
+    await ui.unmount()
+  }
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const seen = () => state.get('side-panel/action')
+  expect(seen()).toBeUndefined()
+  await ui.press({ key: 'odoo-local/Local/stop' })
+  expect(seen()).toEqual({ section: 'odoo-local', row: 'Local', action: 'stop', nonce: 1 })
+  await ui.press({ key: 'odoo-local/Local/stop' })
+  expect(seen()).toEqual({ section: 'odoo-local', row: 'Local', action: 'stop', nonce: 2 })
+  await ui.press({ key: 'odoo-local/Local/logs' })
+  expect(state.get('listener/heard')).toEqual(['stop', 'stop', 'logs'])
+  await ui.unmount()
+})
+
+test('a row without actions is drawn without button', async ($, on) => {
+  const plain: PanelSection = { id: 'plain', zone: 'links', order: 1, blocks: [{ type: 'rows', rows: [{ text: 'PR', tone: 'dim', value: '#88', notes: [{ text: 'Approved', tone: 'success' }] }] }] }
+  engine(on, CONTEXT, [], [plain])
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /^#88$/ }))?.text).toBe('#88')
+  expect((await ui.find({ type: 'Text', text: /^Approved$/ }))?.text).toBe('Approved')
+  expect(await ui.find({ type: 'Button' })).toBeUndefined()
+  await ui.unmount()
 })

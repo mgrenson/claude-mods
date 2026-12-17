@@ -48,7 +48,7 @@ To make Claude work this way: [CLAUDE.md snippet](#claudemd-snippet).
 | Odoo PS sessions: task of a worktree, client vars (version, branch), context at session start, odoo.com link | [session-labels-odoo](session-labels-odoo/README.md) | rows of the task: odoo.com link, version, flow, branch | session-labels | - |
 | the phases of an Odoo PS client task | [task-status-odoo-ps](task-status-odoo-ps/README.md) | PS phases | task-status | - |
 | to give an odoo.com task to Claude: description, images, Excalidraw boards | [task-paste](task-paste/README.md) | - | `wl-paste` or `xclip`, Chrome | CLI `task-paste`, `/task-paste` |
-| to be called MGR (then: the link to the local Odoo instance of the session, through MGR's own helper scripts) | [session-labels-odoo-mgr](session-labels-odoo-mgr/README.md) | local URL | session-labels-odoo | - |
+| to be called MGR (then: the link to the local Odoo instance of the session, through MGR's own helper scripts, its state and buttons to start / stop it) | [session-labels-odoo-mgr](session-labels-odoo-mgr/README.md) | local URL, local server | session-labels-odoo | - |
 
 "needs" = `dependencies` of `plugin.json`, installed with the plugin. Everything else is optional: a missing peer means less shown, never an error. side-panel, session-labels, plugin-backup and github-link work alone (github-link is shown only with side-panel).
 
@@ -290,9 +290,11 @@ Contract and queries: [session-labels README, "Contract for readers"](session-la
 | `{task-status, pane}` | task-status | task of the session: title, phases, badges, next, PR, flow | session-labels-odoo; collect-usage (change trigger only, data through `task-status show --json`) |
 | `{collect-usage, usage}` | collect-usage | cost of the session, of its task, per phase (orchestrator / agents), texts | task-status |
 | `{session-labels-odoo, odoo}` | session-labels-odoo | `{client, taskId, version, flow, worktree, branch, links}` | session-labels-odoo-mgr |
-| `{session-labels-odoo-mgr, local}` | session-labels-odoo-mgr | `{url}` of the local instance | - |
+| `{session-labels-odoo-mgr, local}` | session-labels-odoo-mgr | `{url, server}` of the local instance (`server`: state of the local server) | - |
+| `{session-labels-odoo-mgr, logs}` | session-labels-odoo-mgr | `{key, text}`: last lines of the server log, for its pane | - |
 | `{github-link, pr}`, `{github-link, repo}`, `{github-link, watches}` | github-link | PR followed, repo + branch of the folder, watch requests | task-status (`pr`) |
 | `{side-panel, sections}`, `{side-panel, base}` | side-panel | sections pushed, cwd / branch / model (id, name, effort) | side-panel; session-labels-odoo (`base`: branch shown) |
+| `{side-panel, action}` | side-panel | `{section, row, action, nonce}`: last press of a row button | session-labels-odoo-mgr |
 | `{side-panel, usage}` | side-panel | `{tokens, window, percent, limits}`: context now, quotas 5h / 7d `{kind, percent, resetsAt}` (from `$.session.usage()`) | side-panel |
 
 Contracts: `types/index.d.ts` of each producer; a consumer declares locally the part it reads.

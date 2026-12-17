@@ -100,7 +100,7 @@ Consumers send data only; the vocabulary is fixed by `types/index.d.ts` (a provi
 | `progress` | `segments: {value, tone}[]`, `total` | one bar across the width, the rest of `total` dim | same |
 | `items` | `items: {text, icon?, tone?, isBold?, notes?, value?, bar?}[]`, `leaders?`, `barScale?` | one row per item; `leaders`: dots up to `value`; `bar` (segments) at the start of the dots, one column and one width for the block, its tones split the item (orchestrator / agents); `barScale: 'amount'`: length follows the bar total, the largest full | texts only, on one wrapping row (no `value`, notes, bars) |
 | `legend` | `text?`, `keys: {text, tone}[]` | text on the left, colored `■` keys on the right | not drawn |
-| `rows` | `rows: {text, tone?, value, valueTone?, href?, notes?}[]` | `text` (label, usually `dim`) in the label column shared by the whole pane, then `value` (a link when `href`), then the `notes` (`{text, tone}`, e.g. the state of a PR); the way to show one fact per row | same |
+| `rows` | `rows: {text, tone?, value, valueTone?, href?, notes?, actions?}[]` | `text` (label, usually `dim`) in the label column shared by the whole pane, then `value` (a link when `href`), then the `notes` (`{text, tone}`, e.g. the state of a PR); the way to show one fact per row; `actions` (`{id, label, tone?}`): buttons at the end of the row, never cut (the value is cut first), see "Buttons on a row" | same |
 | `callout` | `title`, `text`, `tone?` (default `accent`) | framed box, `▸ title` | one row `title: text` |
 | `text` | `text`, `tone?`, `isBold?` | one text | same |
 
@@ -108,10 +108,25 @@ Consumers send data only; the vocabulary is fixed by `types/index.d.ts` (a provi
 - zones, docked, in this order: `usage` (side-panel's model and usage rows at order 0, then rows of others: cost of the session), `session` (side-panel's own), `head` and `links` (rows of the task, drawn as one block), `status` (pills, progress, phases), `cost`, `next`, `details`; any other name goes last; within a zone by `order`. Inline: `top`, `line`, `bottom`
 - label keys read by the base section (`{session-labels, now}`): any, per the `showLabel<Key>` options; the table "Vocabulary consumed" of the [top README](../README.md#vocabulary-consumed) lists them
 
+### Buttons on a row
+
+A `rows` row may carry `actions: {id, label, tone?}[]`, drawn as buttons at the end of the row (`tone` colors the label; a state dot is a note, `notes: [{ text: '●', tone: 'success' }]`). Pressing one writes `{side-panel, action}` = `PanelPress` `{ section, row, action, nonce }`: the `id` of the section, the `text` of the row, the `id` of the action; `nonce` grows with each press, so two identical presses are two writes. The owner of the section hears it with `state.set` (any plugin hears the writes of another, no dependency) and ignores the presses of other sections:
+
+```ts
+on('state.set', { plugin: 'side-panel', key: 'action' }, async ($, e, next) => {
+  const done = await next(e)
+  const press = e.value // { section, row, action, nonce } | undefined
+  if (press?.section === 'odoo-local' && press.action === 'stop') void stopServer($)
+  return done
+})
+```
+
+Declare `action` in the contract of the listener if its types need it: `interface PluginState { 'side-panel': { action: { section: string; row: string; action: string; nonce: number } | undefined } }`. Buttons are drawn docked and inline (wherever a `rows` block is); there is no disabled state: a mod pushes the section again without the buttons that do not apply.
+
 ## Files
 
 - `hooks/register.tsx`: `engine.create` (adds `$.panel`), zones (`sortSections`, `byZone`, `isRuled`), usage section (`usageSection`, `toUsage`, `contextSegments`, `quotaSegments`, inline row), base section (`baseSection`), label column (`labelColumn`), pane, `/panel`
-- `types/index.d.ts`: contract of `$.panel` and of the `$.state` values
-- `tests/pane.test.tsx`: usage (inline row, thresholds and hints, durations, docked rows, `showUsage`, options), base section with and without session-labels / git, sections added / replaced / removed, sorted by zone (unknown zone last), labels hidden, options, drawing docked (zones, leaders and bars, `barScale`) and inline (usage row, zones), `/panel`
+- `types/index.d.ts`: contract of `$.panel` and of the `$.state` values (`sections`, `base`, `usage`, `action`)
+- `tests/pane.test.tsx`: usage (inline row, thresholds and hints, durations, docked rows, `showUsage`, options), base section with and without session-labels / git, sections added / replaced / removed, sorted by zone (unknown zone last), labels hidden, options, row buttons (press written to `{side-panel, action}`, heard by another plugin, identical presses), drawing docked (zones, leaders and bars, `barScale`) and inline (usage row, zones), `/panel`
 
 Overview of the pane and its providers (flow, zones): `STRUCTURE.md`.

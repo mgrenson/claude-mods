@@ -9,6 +9,8 @@ const SECTIONS = { plugin: 'side-panel', key: 'sections' } as const
 const SHAPE = 'sections-2'
 const sections = atom(SECTIONS, [] as PanelSection[], { shape: SHAPE })
 const base = atom({ plugin: 'side-panel', key: 'base' } as const, { cwd: '', branch: '', model: '' } as PanelBase)
+// Last press of a row button, heard by the owner of the section (`state.set`).
+const ACTION = { plugin: 'side-panel', key: 'action' } as const
 // Context fill and rate limits (from $.session.usage()), reset times kept so the countdowns are computed at draw time.
 const usageAtom = atom({ plugin: 'side-panel', key: 'usage' } as const, { limits: [] } as PanelUsage)
 // Published by session-labels (its module), read without a dependency: absent, the base section has no labels.
@@ -323,19 +325,19 @@ export const register: Register = (on, options) => {
     const shown = { hasHead: fills('head'), hasStatus: fills('status') }
     const all = withoutRepeatedRows(sortSections([usageSection(info, display, usage, now), baseSection(info, context, home, shown, display), ...pushed]))
     const column = labelColumn(all.flatMap(one => (isInline ? (one.inline?.blocks ?? []) : one.blocks)), width)
-    const draw = (block: PanelBlock) => drawBlock(ui, block, isInline, width, column)
+    const draw = (block: PanelBlock, owner: string) => drawBlock($, ui, owner, block, isInline, width, column)
 
     if (isInline) {
       const blocksOf = (zone: PanelInlineZone) =>
-        all.filter(one => one.inline?.zone === zone).flatMap(one => one.inline!.blocks.filter(block => !DOCK_ONLY.has(block.type)))
+        all.filter(one => one.inline?.zone === zone).flatMap(one => one.inline!.blocks.filter(block => !DOCK_ONLY.has(block.type)).map(block => ({ block, owner: one.id })))
       const [top, line, bottom] = [blocksOf('top'), blocksOf('line'), blocksOf('bottom')]
       const first = display.showUsage ? inlineRow(info, home, usage, now, display) : []
       return (
         <Box flexDirection="column">
           {first.length > 0 && <Box flexDirection="row" flexShrink={0}>{first.map(seg => <Text {...textProps(seg)}>{seg.text}</Text>)}</Box>}
-          {top.map(draw)}
-          {line.length > 0 && <Box flexDirection="row" columnGap={2} flexWrap="wrap">{line.map(draw)}</Box>}
-          {bottom.map(draw)}
+          {top.map(one => draw(one.block, one.owner))}
+          {line.length > 0 && <Box flexDirection="row" columnGap={2} flexWrap="wrap">{line.map(one => draw(one.block, one.owner))}</Box>}
+          {bottom.map(one => draw(one.block, one.owner))}
         </Box>
       )
     }
@@ -351,7 +353,7 @@ export const register: Register = (on, options) => {
               <Box flexDirection="column">
                 {one.title && <Text bold dimColor>{one.title}</Text>}
                 {one.blocks.map((block, index) => (
-                  <Box flexDirection="column" marginTop={index > 0 && !isJoined(one.blocks[index - 1]!, block) ? 1 : 0}>{draw(block)}</Box>
+                  <Box flexDirection="column" marginTop={index > 0 && !isJoined(one.blocks[index - 1]!, block) ? 1 : 0}>{draw(block, one.id)}</Box>
                 ))}
               </Box>
             ))}
@@ -503,14 +505,20 @@ export function inlineRow(info: PanelBase, home: string | undefined, usage: Pane
 }
 
 type Ui = ReturnType<EngineInterface['ui']['resolve']>
+type PressDollar = Parameters<typeof update>[0]
 
 function textProps(text: PanelText): Record<string, unknown> {
   const tone = text.tone ?? 'default'
   return { color: COLORS[tone], dimColor: tone === 'dim' || undefined, bold: text.isBold || undefined }
 }
 
-function drawBlock(ui: Ui, block: PanelBlock, isInline: boolean, width: number, column: number): RenderElement {
-  const { Box, Text, Link } = ui
+/** The write of a press: the same action pressed twice is two writes (`nonce`), made by `update` so presses before a redraw all land. */
+function press($: PressDollar, section: string, row: string, action: string): Promise<unknown> {
+  return update($, ACTION, last => ({ section, row, action, nonce: (last?.nonce ?? 0) + 1 }))
+}
+
+function drawBlock($: PressDollar, ui: Ui, owner: string, block: PanelBlock, isInline: boolean, width: number, column: number): RenderElement {
+  const { Box, Text, Link, Button } = ui
   switch (block.type) {
     case 'heading':
       return <Text bold wrap="truncate-end">{block.text}</Text>
@@ -594,15 +602,30 @@ function drawBlock(ui: Ui, block: PanelBlock, isInline: boolean, width: number, 
         <Box flexDirection="column">
           {block.rows.map(row => {
             const value = { text: row.value, tone: row.valueTone ?? row.tone, isBold: row.isBold }
+            const shown = [
+              row.href ? <Link href={row.href} label={row.value} /> : <Text {...textProps(value)} wrap="truncate-start">{row.value}</Text>,
+              ...(row.notes ?? []).map(note => <Text {...textProps(note)}>{note.text}</Text>),
+            ]
+            const actions = row.actions ?? []
             return (
               <Box flexDirection="row">
                 <Box width={column} flexShrink={0}>
                   <Text {...textProps(row)} wrap="truncate-end">{row.text}</Text>
                 </Box>
-                <Box flexDirection="row" columnGap={1} width={Math.max(1, width - column)} overflow="hidden">
-                  {row.href ? <Link href={row.href} label={row.value} /> : <Text {...textProps(value)} wrap="truncate-start">{row.value}</Text>}
-                  {(row.notes ?? []).map(note => <Text {...textProps(note)}>{note.text}</Text>)}
-                </Box>
+                {actions.length === 0 ? (
+                  <Box flexDirection="row" columnGap={1} width={Math.max(1, width - column)} overflow="hidden">{shown}</Box>
+                ) : (
+                  <Box flexDirection="row" columnGap={1} width={Math.max(1, width - column)}>
+                    <Box flexDirection="row" columnGap={1} flexShrink={1} flexGrow={1} overflow="hidden">{shown}</Box>
+                    <Box flexDirection="row" columnGap={1} flexShrink={0}>
+                      {actions.map(action => (
+                        <Button key={`${owner}/${row.text}/${action.id}`} onPress={() => press($, owner, row.text, action.id)}>
+                          <Text color={COLORS[action.tone ?? 'default']}>{action.label}</Text>
+                        </Button>
+                      ))}
+                    </Box>
+                  </Box>
+                )}
               </Box>
             )
           })}
