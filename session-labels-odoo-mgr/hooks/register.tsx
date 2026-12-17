@@ -5,9 +5,7 @@ import type { OdooLocal, OdooServer, OdooSession, PanelAction, PanelBlock, Panel
 const LOCAL = { plugin: 'session-labels-odoo-mgr', key: 'local' } as const
 // State of the Odoo session, published by session-labels-odoo (dependency).
 const ODOO = { plugin: 'session-labels-odoo', key: 'odoo' } as const
-const LOGS = { plugin: 'session-labels-odoo-mgr', key: 'logs' } as const
 const ID = 'odoo-local'
-const PANE = 'odoo-local-logs'
 // Pending text shown while stop / restart block (they wait for the old server to exit).
 const PENDING = { start: 'starting', restart: 'restarting', stop: 'stopping', update: 'updating' } as const
 type Action = keyof typeof PENDING
@@ -139,7 +137,7 @@ const START: PanelAction = { id: 'start', label: '▶ start', tone: 'success' }
 const STOP: PanelAction = { id: 'stop', label: '■ stop', tone: 'error' }
 const RESTART: PanelAction = { id: 'restart', label: '↻ restart', tone: 'warning' }
 const UPDATE: PanelAction = { id: 'update', label: '-u' }
-const LOGS_BUTTON: PanelAction = { id: 'logs', label: 'logs' }
+const LOGS_BUTTON: PanelAction = { id: 'logs', label: 'logs ↗' } // a link to the log file, dropped without one
 const BUTTONS: Record<OdooServer['state'], PanelAction[]> = {
   stopped: [START, UPDATE],
   failed: [START, UPDATE, LOGS_BUTTON],
@@ -157,7 +155,8 @@ function serverBlocks(server: OdooServer, url: string, href: string): PanelBlock
   const hover = modules.length > HOVER_MAX ? [...modules.slice(0, HOVER_MAX - 1), `... ${modules.length - HOVER_MAX + 1} more`] : modules
   const value = server.state === 'failed' ? { value: server.error ?? '' } : server.state === 'updating' ? {} : { value: url, href }
   const state: PanelBlock = { type: 'state', icon, text: `${server.state}${count}`, tone, ...value, ...(hover.length ? { hover } : {}) }
-  const actions = BUTTONS[server.state]
+  const logHref = server.log && `file://${server.log.split('/').map(encodeURIComponent).join('/')}`
+  const actions = BUTTONS[server.state].flatMap(one => (one !== LOGS_BUTTON ? [one] : logHref ? [{ ...one, href: logHref }] : []))
   return actions.length ? [state, { type: 'actions', actions }] : [state]
 }
 
@@ -199,25 +198,6 @@ async function act($: EngineInterface, action: Action): Promise<void> {
     isActing = false // before the follow: stop works while Odoo starts
   }
   if (moving) await follow($, moving.key, moving.server)
-}
-
-async function readLogs($: EngineInterface, key: string): Promise<void> {
-  try {
-    const run = await $.process.run(['odoo-local', 'logs', key, '-n', '200'], { timeoutMs: 15_000 })
-    await $.state.set(LOGS, { key, text: run.exitCode === 0 ? run.stdout.trim() || 'no logs' : (run.stderr || 'logs failed').slice(0, 300) })
-  } catch {
-    await $.state.set(LOGS, { key, text: 'odoo-local not available' })
-  }
-}
-
-async function showLogs($: EngineInterface): Promise<void> {
-  const key = taskKey(await odooSession($))
-  if (!key) return
-  // Opened first, awaited by the press hook: only then does it count as asked by the person (placed at any width).
-  await $.state.set(LOGS, { key, text: 'reading...' })
-  const opened = await $.ui.open({ id: PANE, title: `Logs ${key}`, placement: 'full', closeOnEscape: true })
-  if (!opened.isPlaced) $.ui.toast(`Logs not shown: ${opened.reason}`)
-  void readLogs($, key)
 }
 
 /** Environment of local_url.py from the plugin options. */
@@ -264,29 +244,7 @@ export const register: Register = (on, options) => {
   // Buttons of the block, drawn by side-panel: `<section>/<action>`.
   on('ui.press', { plugin: 'side-panel' }, async ($, e, next) => {
     const [section, action] = e.element.split('/')
-    if (section === ID) {
-      if (action === 'logs') await showLogs($)
-      else if (action && action in COMMANDS) void act($, action as Action)
-    }
+    if (section === ID && action && action in COMMANDS) void act($, action as Action)
     return next(e)
-  })
-
-  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Button, Text } = $.ui.resolve(e)
-    const logs = ((await $.state.get(LOGS)) as { value?: { key: string; text: string } }).value
-    const room = Math.max(1, (e.props.scroll?.bodyRows ?? 24) - 2)
-    const lines = (logs?.text ?? 'no logs').split('\n').slice(-room)
-    return (
-      <Box flexDirection="column">
-        <Box>
-          <Button key="refresh" onPress={() => void (logs && readLogs($, logs.key))}>refresh</Button>
-          <Text> </Text>
-          <Button key="close" onPress={() => $.ui.close({ id: PANE })}>close</Button>
-        </Box>
-        {lines.map(line => (
-          <Text wrap="truncate-end">{line}</Text>
-        ))}
-      </Box>
-    )
   })
 }

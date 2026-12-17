@@ -2,10 +2,10 @@
 export type OdooLocal = { url?: string; error?: string; server?: OdooServer }
 
 /**
- * State of the local server, as `odoo-local status --json` answers; `modules`: what an update (running or failed) is about;
+ * State of the local server, as `odoo-local status --json` answers; `modules`: what an update (running or failed) is about; `log`: path of its log file;
  * `pending` (stopping...) is set here while an action runs.
  */
-export type OdooServer = { state: 'stopped' | 'updating' | 'starting' | 'running' | 'failed' | 'external'; port: number; pid: number | null; error?: string; modules?: string[]; pending?: string }
+export type OdooServer = { state: 'stopped' | 'updating' | 'starting' | 'running' | 'failed' | 'external'; port: number; pid: number | null; error?: string; modules?: string[]; log?: string; pending?: string }
 
 /** The part of the state of session-labels-odoo (dependency) read here. */
 export type OdooSession = { client?: string; taskId?: string }
@@ -13,7 +13,7 @@ export type OdooSession = { client?: string; taskId?: string }
 // Contract of side-panel, declared here without a dependency: called softly (`try { ... } catch {}`).
 export type PanelLink = { label: string; href: string; text: string }
 export type PanelText = { text: string; tone?: 'dim' | 'success' | 'warning' | 'error' }
-export type PanelAction = { id: string; label: string; tone?: 'dim' | 'success' | 'warning' | 'error' }
+export type PanelAction = { id: string; label: string; href?: string; tone?: 'dim' | 'success' | 'warning' | 'error' }
 export type PanelRow = PanelText & { value: string; href?: string; notes?: PanelText[] }
 export type PanelBlock =
   | { type: 'state'; icon: string; text: string; tone?: PanelText['tone']; value?: string; href?: string; hover?: string[] }
@@ -36,6 +36,6 @@ declare module 'claude-code' {
     }
   }
   interface PluginState {
-    'session-labels-odoo-mgr': { local: OdooLocal; logs: { key: string; text: string } }
+    'session-labels-odoo-mgr': { local: OdooLocal }
   }
 }

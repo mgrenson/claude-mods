@@ -630,7 +630,7 @@ function drawBlock(ui: Ui, owner: string, block: PanelBlock, isInline: boolean, 
     case 'actions':
       return (
         <Box flexDirection="row" columnGap={1} flexWrap="wrap">
-          {block.actions.map(action => (
+          {block.actions.map(action => action.href ? <Link href={action.href} label={action.label} /> : (
             // Nothing to run here: the owner of the section answers `ui.press`, so what it opens counts as asked by the person
             <Button key={`${owner}/${action.id}`} onPress={() => undefined}>
               <Text color={COLORS[action.tone ?? 'default']}>{action.label}</Text>

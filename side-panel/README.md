@@ -45,7 +45,7 @@ PR        #88 Approved                         links     PR link and its state i
 ──────────────────────────────────────────────
 Local server                                   server    state, link, buttons (session-labels-odoo-mgr)
 ● running  localhost:8069
-[ ■ stop ] [ ↻ restart ] [ -u ] [ logs ]
+[ ■ stop ] [ ↻ restart ] [ -u ] logs ↗
 
 [ Your turn ]               2/4                status    pills and count, progress bar (task-status)
 ≈ 2.00 €          ■ orchestrator ■ agents      legend, total of the task
@@ -105,7 +105,7 @@ Consumers send data only; the vocabulary is fixed by `types/index.d.ts` (a provi
 | `legend` | `text?`, `keys: {text, tone}[]` | text on the left, colored `■` keys on the right | not drawn |
 | `rows` | `rows: {text, tone?, value, valueTone?, href?, notes?}[]` | `text` (label, usually `dim`) in the label column shared by the whole pane, then `value` (a link when `href`), then the `notes` (`{text, tone}`, e.g. the state of a PR); the way to show one fact per row | same |
 | `state` | `icon`, `text`, `tone?`, `value?`, `href?`, `hover?: string[]` | `icon text` in its tone, then `value` (a link when `href`); `hover`: lines of a card shown above it under the pointer | same, without the card |
-| `actions` | `actions: {id, label, tone?}[]` | buttons on one wrapping row, joined to a `state` before them, see "Buttons" | not drawn |
+| `actions` | `actions: {id, label, tone?, href?}[]` | buttons on one wrapping row, joined to a `state` before them, see "Buttons" | not drawn |
 | `callout` | `title`, `text`, `tone?` (default `accent`) | framed box, `▸ title` | one row `title: text` |
 | `text` | `text`, `tone?`, `isBold?` | one text | same |
 
@@ -115,7 +115,7 @@ Consumers send data only; the vocabulary is fixed by `types/index.d.ts` (a provi
 
 ### Buttons
 
-An `actions` block holds `{id, label, tone?}[]`, drawn as buttons (`tone` colors the label). side-panel runs nothing on a press: the owner of the section hears it with `ui.press` (no dependency), `e.element` = `<section id>/<action id>`, and ignores the presses of other sections. What the hook awaits (`$.ui.open`) counts as asked by the person, so a pane is placed at any terminal width; detached work does not.
+An `actions` block holds `{id, label, tone?, href?}[]`, drawn as buttons (`tone` colors the label), or as a link with `href` (opened by the terminal, no press; a `file://` link is plain text on desktop). side-panel runs nothing on a press: the owner of the section hears it with `ui.press` (no dependency), `e.element` = `<section id>/<action id>`, and ignores the presses of other sections. What the hook awaits (`$.ui.open`) counts as asked by the person, so a pane is placed at any terminal width; detached work does not.
 
 ```ts
 on('ui.press', { plugin: 'side-panel' }, async ($, e, next) => {

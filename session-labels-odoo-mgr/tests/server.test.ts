@@ -5,7 +5,7 @@ import { register, sectionsOf } from '../hooks/register'
 declare function setTimeout(fn: () => void, ms: number): unknown
 
 const URL = 'http://acme-4321.localhost:18101/odoo'
-const server = (state: string) => ({ state, port: 18101, pid: null })
+const server = (state: string) => ({ state, port: 18101, pid: null, log: '/l/acme-4321.log' })
 type Block = { type: string; icon?: string; text?: string; tone?: string; value?: string; hover?: string[]; actions?: { id: string; label: string }[] }
 const partsOf = (section: unknown) => {
   const blocks = (section as { blocks: Block[] } | undefined)?.blocks ?? []
@@ -196,28 +196,11 @@ test('stop works while the start is followed, and ends that follow', async () =>
   expect(t.last().state?.text).toBe('stopped')
 })
 
-test('logs: the pane is opened by the press, then filled; no output -> no logs; not placed -> toast', async () => {
-  const t = setup({ status: [{ state: 'running' }], logs: [{ out: 'a\nb\n' }] })
-  await t.fire('turn.complete')
-  await t.press('logs')
-  expect(t.calls.at(-1)?.argv).toEqual(['odoo-local', 'logs', 'acme-4321', '-n', '200'])
-  expect(t.opened).toEqual([{ id: 'odoo-local-logs', title: 'Logs acme-4321', placement: 'full', closeOnEscape: true }])
-  expect(t.state.get('session-labels-odoo-mgr/logs')).toEqual({ key: 'acme-4321', text: 'a\nb' })
-  const empty = setup({ status: [{ state: 'failed' }], logs: [{ out: '' }] })
-  await empty.press('logs')
-  expect(empty.state.get('session-labels-odoo-mgr/logs')).toEqual({ key: 'acme-4321', text: 'no logs' })
-  empty.$.ui.open = async () => ({ isPlaced: false, reason: 'too narrow' }) as never
-  await empty.press('logs')
-  expect(empty.toasts).toEqual(['Logs not shown: too narrow'])
-})
-
-test('the logs pane shows the last lines, newest at the bottom', async ($, on) => {
-  on('state.get', () => ({ value: { value: { key: 'acme-4321', text: 'l1\nl2\nl3\nl4' }, version: 1 } }))
-  const ui = await $.ui.mount({
-    plugin: 'session-labels-odoo-mgr', component: 'Pane', requestId: 'odoo-local-logs', surface: 'terminal',
-    props: { title: 'Logs acme-4321', isFocused: false, bodyColumns: 40, placement: 'dock', scroll: { offset: 0, bodyRows: 4 }, view: {} },
-  } as never)
-  expect((await ui.find({ type: 'Text', text: /l4/ }))?.text).toBe('l4')
-  expect(await ui.find({ type: 'Text', text: /l1/ })).toBeFalsy()
-  await ui.unmount()
+test('logs: link to the log file, left out without one', () => {
+  const logs = (log?: string) => {
+    const block = sectionsOf({ url: URL, server: { state: 'running', port: 18101, pid: 1, log } })[0]?.blocks[1]
+    return block?.type === 'actions' ? block.actions.find(one => one.id === 'logs') : undefined
+  }
+  expect(logs('/home/a b/acme-4321.log')).toEqual({ id: 'logs', label: 'logs ↗', href: 'file:///home/a%20b/acme-4321.log' })
+  expect(logs()).toBeUndefined()
 })

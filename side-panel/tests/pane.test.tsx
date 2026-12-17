@@ -525,7 +525,7 @@ const LOCAL: PanelSection = {
   title: 'Local server',
   blocks: [
     { type: 'state', icon: '●', text: 'updating (1 module)', tone: 'warning', value: 'localhost:18105', hover: ['sale_x 1.0 -> 1.1'] },
-    { type: 'actions', actions: [{ id: 'stop', label: '■ stop', tone: 'error' }, { id: 'logs', label: 'logs' }] },
+    { type: 'actions', actions: [{ id: 'stop', label: '■ stop', tone: 'error' }, { id: 'logs', label: 'logs' }, { id: 'file', label: 'file ↗', href: 'file:///tmp/a.log' }] },
   ],
   inline: { zone: 'line', blocks: [{ type: 'actions', actions: [{ id: 'stop', label: '■ stop' }] }] },
 }
@@ -551,6 +551,9 @@ test('a state with its hover card and its buttons; a press is heard by another p
     expect((await ui.find({ type: 'Text', text: /^localhost:18105$/ }))?.text).toBe('localhost:18105')
     expect((await ui.find({ type: 'Text', text: /^sale_x/ }))?.text).toBe('sale_x 1.0 -> 1.1')
     expect((await ui.find({ key: 'odoo-local/stop' }))?.text).toContain('■ stop')
+    // The desktop draws a link to a file as plain text
+    if (surface === 'terminal') expect((await ui.find({ type: 'Link', text: /^file/ }))?.props).toMatchObject({ href: 'file:///tmp/a.log' })
+    expect(await ui.find({ key: 'odoo-local/file' })).toBeFalsy()
     await ui.unmount()
   }
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })

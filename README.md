@@ -293,7 +293,6 @@ Contract and queries: [session-labels README, "Contract for readers"](session-la
 | `{collect-usage, usage}` | collect-usage | cost of the session, of its task, per phase (orchestrator / agents), texts | task-status |
 | `{session-labels-odoo, odoo}` | session-labels-odoo | `{client, taskId, version, flow, worktree, branch, links}` | session-labels-odoo-mgr |
 | `{session-labels-odoo-mgr, local}` | session-labels-odoo-mgr | `{url, server}` of the local instance (`server`: state of the local server) | - |
-| `{session-labels-odoo-mgr, logs}` | session-labels-odoo-mgr | `{key, text}`: last lines of the server log, for its pane | - |
 | `{github-link, pr}`, `{github-link, repo}`, `{github-link, watches}` | github-link | PR followed, repo + branch of the folder, watch requests | task-status (`pr`) |
 | `{side-panel, sections}`, `{side-panel, base}` | side-panel | sections pushed, cwd / branch / model (id, name, effort) | side-panel; session-labels-odoo (`base`: branch shown) |
 | `{side-panel, usage}` | side-panel | `{tokens, window, percent, limits}`: context now, quotas 5h / 7d `{kind, percent, resetsAt}` (from `$.session.usage()`) | side-panel |
