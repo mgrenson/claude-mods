@@ -17,17 +17,16 @@ export type PanelSegment = { value: number; tone: PanelTone }
 export type PanelItem = PanelText & { icon?: string; notes?: PanelText[]; value?: string; bar?: PanelSegment[] }
 
 /**
- * A button at the end of a row: `id` names it for the section's owner, `label` is drawn, `tone` colors the label.
- * Pressed, it writes `{side-panel, action}` (`PanelPress`).
+ * A button of an `actions` block: `id` names it, `label` is drawn, `tone` colors the label. Its press is heard by the
+ * owner of the section: `on('ui.press', { plugin: 'side-panel' }, ...)`, `e.element` = `<section id>/<action id>`.
  */
 export type PanelAction = { id: string; label: string; tone?: PanelTone }
 
 /**
  * A row `label  value`: `text` is the label (its tone and weight), `value` is drawn in `valueTone` (else the tone of
- * the row), as a link when `href` is set, then its `notes` (a countdown, a hint: a note `●` in a tone is a state dot),
- * then its `actions` (buttons, always kept whole: the value is cut first).
+ * the row), as a link when `href` is set, then its `notes` (a countdown, a hint).
  */
-export type PanelRow = PanelText & { value: string; valueTone?: PanelTone; href?: string; notes?: PanelText[]; actions?: PanelAction[] }
+export type PanelRow = PanelText & { value: string; valueTone?: PanelTone; href?: string; notes?: PanelText[] }
 
 /**
  * A block of a section: data only, drawn by side-panel. In the inline placement (above the prompt)
@@ -50,16 +49,20 @@ export type PanelBlock =
   | { type: 'legend'; text?: string; keys: PanelText[] }
   /** One info per row: the label in the label column shared by the whole pane, the value after it. */
   | { type: 'rows'; rows: PanelRow[] }
+  /** State of something that runs: icon and text in their tone, then `value` (a link when `href`); `hover`: lines of a card shown under the pointer. */
+  | ({ type: 'state'; icon: string; value?: string; href?: string; hover?: string[] } & PanelText)
+  /** Buttons on one wrapping row; docked only. */
+  | { type: 'actions'; actions: PanelAction[] }
   /** Framed text (next action). */
   | { type: 'callout'; title: string; text: string; tone?: PanelTone }
   | ({ type: 'text' } & PanelText)
 
 /**
  * Zones of the docked pane, in this order; side-panel fixes the layout, a plugin only picks its zone.
- * `usage` and `session`: base sections of side-panel (model, context, quotas; title, labels, path); `head`: title, meta; `links`; `status`: pills, progress, phases;
+ * `usage` and `session`: base sections of side-panel (model, context, quotas; title, labels, path); `head`: title, meta; `links`; `server`: local server; `status`: pills, progress, phases;
  * `cost`; `next`: next action; `details`. An unknown zone goes at the end.
  */
-export type PanelZone = 'usage' | 'session' | 'head' | 'links' | 'status' | 'cost' | 'next' | 'details'
+export type PanelZone = 'usage' | 'session' | 'head' | 'links' | 'server' | 'status' | 'cost' | 'next' | 'details'
 
 /**
  * Zones above the prompt (inline placement): `top` (rows of their own: phases), `line` (one wrapping row shared by
@@ -70,7 +73,7 @@ export type PanelInlineZone = 'top' | 'line' | 'bottom'
 /**
  * A contribution to the pane: sorted by the rank of `zone`, then by `order` within the zone. `blocks` are drawn
  * docked beside the chat, `inline.blocks` above the prompt in `inline.zone` (no inline: not shown there).
- * Leaders, bars and legends are drawn docked only.
+ * Leaders, bars, legends and buttons are drawn docked only.
  */
 export type PanelSection = {
   id: string
@@ -92,14 +95,6 @@ export type Panel = {
 }
 
 /**
- * The last press of an action button, written to `{side-panel, action}`: the id of the section that holds the row,
- * the label (`text`) of the row, the id of the action. `nonce` grows with each press, so two identical presses are
- * two different writes. Hear it with `on('state.set', { plugin: 'side-panel', key: 'action' }, ...)` and act on the
- * ones whose `section` is yours.
- */
-export type PanelPress = { section: string; row: string; action: string; nonce: number }
-
-/**
  * What side-panel finds out itself for its base section: `model` is the id, `modelLabel` its name as /model shows it
  * (absent for a model the engine has no name for), `effort` the level of the last main request (absent before it, or
  * on a model without effort).
@@ -117,6 +112,6 @@ declare module 'claude-code' {
     panel: Panel
   }
   interface PluginState {
-    'side-panel': { sections: Shaped<PanelSection[]>; base: PanelBase; usage: PanelUsage; action: PanelPress | undefined }
+    'side-panel': { sections: Shaped<PanelSection[]>; base: PanelBase; usage: PanelUsage }
   }
 }

@@ -1,6 +1,6 @@
 import type { EngineInterface, PluginOptions, Register } from 'claude-code'
 
-import type { OdooLocal, OdooServer, OdooSession, PanelAction, PanelSection, PanelText } from '../types'
+import type { OdooLocal, OdooServer, OdooSession, PanelAction, PanelBlock, PanelSection, PanelText } from '../types'
 
 const LOCAL = { plugin: 'session-labels-odoo-mgr', key: 'local' } as const
 // State of the Odoo session, published by session-labels-odoo (dependency).
@@ -9,9 +9,14 @@ const LOGS = { plugin: 'session-labels-odoo-mgr', key: 'logs' } as const
 const ID = 'odoo-local'
 const PANE = 'odoo-local-logs'
 // Pending text shown while stop / restart block (they wait for the old server to exit).
-const PENDING = { start: 'starting', restart: 'restarting', stop: 'stopping' } as const
+const PENDING = { start: 'starting', restart: 'restarting', stop: 'stopping', update: 'updating' } as const
+type Action = keyof typeof PENDING
+// `update` forces the module update, whether the server runs or not.
+const COMMANDS: Record<Action, string[]> = { start: ['start'], stop: ['stop'], restart: ['restart'], update: ['restart', '--update'] }
 const POLL_MS = 1_000
-const POLL_MAX = 120 // about 2 minutes
+const POLL_UPDATE_MS = 3_000
+const FOLLOW_MAX_MS = 30 * 60_000 // an update of many modules takes minutes
+const HOVER_MAX = 12 // modules listed in the card
 const SLOW_MS = 60_000 // stop / restart wait up to 30 s for the old server
 // Sections held by side-panel, read without a dependency: one lost there (swapped conversation) is pushed again.
 const SECTIONS = { plugin: 'side-panel', key: 'sections' } as const
@@ -24,6 +29,7 @@ let isReading = false
 let isAgain = false
 let pushedJson = ''
 let isActing = false
+let followed = 0 // the follow now valid: a new action ends the one before
 
 async function readLocal($: EngineInterface, odoo: OdooSession): Promise<OdooLocal> {
   if (!odoo.client) return {}
@@ -36,17 +42,17 @@ async function readLocal($: EngineInterface, odoo: OdooSession): Promise<OdooLoc
   }
 }
 
-const STATES = ['stopped', 'starting', 'running', 'failed', 'external']
+const STATES = ['stopped', 'updating', 'starting', 'running', 'failed', 'external']
 const taskKey = (odoo: OdooSession) => (odoo.client && odoo.taskId ? `${odoo.client}-${odoo.taskId}` : '')
 
 async function odooSession($: EngineInterface): Promise<OdooSession> {
   return (((await $.state.get(ODOO as never)) as { value?: OdooSession }).value ?? {}) as OdooSession
 }
 
-/** Runs `odoo-local <verb> <key> ...`: the state it answers, or the error (a missing command gives neither a state nor a text). */
-async function runServer($: EngineInterface, verb: string, key: string, timeoutMs = 15_000): Promise<{ server?: OdooServer; error?: string }> {
+/** Runs `odoo-local <verb> [<option>] <key> --json`: the state it answers, or the error (a missing command gives neither a state nor a text). */
+async function runServer($: EngineInterface, command: string[], key: string, timeoutMs = 15_000): Promise<{ server?: OdooServer; error?: string }> {
   try {
-    const run = await $.process.run(['odoo-local', verb, key, '--json'], { timeoutMs })
+    const run = await $.process.run(['odoo-local', ...command, key, '--json'], { timeoutMs })
     const out = JSON.parse(run.stdout || '{}') as Partial<OdooServer> & { error?: string }
     if (run.exitCode !== 0) return { error: out.error ?? (run.stderr || 'odoo-local failed').slice(0, 300) }
     return STATES.includes(out.state as string) ? { server: out as OdooServer } : {}
@@ -61,7 +67,7 @@ async function publish($: EngineInterface, local: OdooLocal): Promise<void> {
   await push($, sectionsOf(local))
 }
 
-// Shows a server state (or a pending text) in the row.
+// Shows a server state (or a pending text).
 async function applyServer($: EngineInterface, server: OdooServer | undefined, pending?: string): Promise<void> {
   const local = ((await $.state.get(LOCAL)).value ?? {}) as OdooLocal
   if (!local.url) return
@@ -82,7 +88,7 @@ async function refresh($: EngineInterface): Promise<void> {
       const local = await readLocal($, odoo)
       const key = taskKey(odoo)
       if (local.url && key) {
-        const { server } = await runServer($, 'status', key)
+        const { server } = await runServer($, ['status'], key)
         if (server) local.server = server
       }
       await publish($, local)
@@ -111,66 +117,88 @@ async function push($: EngineInterface, sections: PanelSection[]): Promise<void>
   }
 }
 
-/** Row Local (link to the local instance) in the zone `links`, after the rows of the task. */
+/** Block `Local server` (state, URL, buttons) in the zone `server`; without a state, a row Local (link) in the zone `links`. */
 export function sectionsOf(local: OdooLocal): PanelSection[] {
   if (local.error) return [{ id: ID, zone: 'links', order: 1, blocks: [{ type: 'text', text: local.error, tone: 'error' }] }]
   if (!local.url) return []
   const text = local.url.replace(/^https?:\/\//, '')
-  const link = { label: 'Local', href: local.url, text }
-  const row = { text: 'Local', tone: 'dim' as const, value: text, href: local.url, ...serverParts(local.server) }
-  return [{ id: ID, zone: 'links', order: 1, blocks: [{ type: 'rows', rows: [row] }], inline: { zone: 'line', blocks: [{ type: 'links', links: [link] }] } }]
+  const inline: PanelSection['inline'] = { zone: 'line', blocks: [{ type: 'links', links: [{ label: 'Local', href: local.url, text }] }] }
+  if (!local.server) return [{ id: ID, zone: 'links', order: 1, blocks: [{ type: 'rows', rows: [{ text: 'Local', tone: 'dim', value: text, href: local.url }] }], inline }]
+  return [{ id: ID, zone: 'server', order: 0, title: 'Local server', blocks: serverBlocks(local.server, text, local.url), inline }]
 }
 
-const DOTS = { running: ['●', 'success'], stopped: ['○', 'dim'], starting: ['●', 'warning'], failed: ['✗', 'error'], external: ['●', 'success'] } as const
+const ICONS: Record<OdooServer['state'], [string, PanelText['tone']]> = {
+  running: ['●', 'success'],
+  stopped: ['○', 'dim'],
+  updating: ['●', 'warning'],
+  starting: ['●', 'warning'],
+  failed: ['✗', 'error'],
+  external: ['●', 'success'],
+}
+const START: PanelAction = { id: 'start', label: '▶ start', tone: 'success' }
+const STOP: PanelAction = { id: 'stop', label: '■ stop', tone: 'error' }
+const RESTART: PanelAction = { id: 'restart', label: '↻ restart', tone: 'warning' }
+const UPDATE: PanelAction = { id: 'update', label: '-u' }
+const LOGS_BUTTON: PanelAction = { id: 'logs', label: 'logs' }
 const BUTTONS: Record<OdooServer['state'], PanelAction[]> = {
-  stopped: [{ id: 'start', label: '▶', tone: 'success' }],
-  failed: [{ id: 'start', label: '▶', tone: 'success' }, { id: 'logs', label: 'logs' }],
-  starting: [{ id: 'stop', label: '■', tone: 'error' }, { id: 'logs', label: 'logs' }],
-  running: [{ id: 'stop', label: '■', tone: 'error' }, { id: 'restart', label: '↻', tone: 'warning' }, { id: 'logs', label: 'logs' }],
+  stopped: [START, UPDATE],
+  failed: [START, UPDATE, LOGS_BUTTON],
+  updating: [STOP, LOGS_BUTTON],
+  starting: [STOP, LOGS_BUTTON],
+  running: [STOP, RESTART, UPDATE, LOGS_BUTTON],
   external: [],
 }
 
-/** State dot, state text and buttons of the row Local; nothing without a state (plain link). */
-function serverParts(server: OdooServer | undefined): { notes?: PanelText[]; actions?: PanelAction[] } {
-  if (!server) return {}
-  const [dot, tone] = DOTS[server.state]
-  const word = server.pending ?? (server.state === 'starting' || server.state === 'external' ? server.state : '')
-  const notes: PanelText[] = [{ text: dot, tone }, ...(word ? [{ text: word, tone: server.pending ? ('warning' as const) : tone }] : [])]
-  // no buttons while an action runs: a second press is not wanted
-  return { notes, actions: server.pending ? [] : BUTTONS[server.state] }
+function serverBlocks(server: OdooServer, url: string, href: string): PanelBlock[] {
+  if (server.pending) return [{ type: 'state', icon: '●', text: server.pending, tone: 'warning' }] // no buttons while an action runs
+  const [icon, tone] = ICONS[server.state]
+  const modules = server.modules ?? []
+  const count = server.state === 'updating' && modules.length ? ` (${modules.length} module${modules.length > 1 ? 's' : ''})` : ''
+  const hover = modules.length > HOVER_MAX ? [...modules.slice(0, HOVER_MAX - 1), `... ${modules.length - HOVER_MAX + 1} more`] : modules
+  const value = server.state === 'failed' ? { value: server.error ?? '' } : server.state === 'updating' ? {} : { value: url, href }
+  const state: PanelBlock = { type: 'state', icon, text: `${server.state}${count}`, tone, ...value, ...(hover.length ? { hover } : {}) }
+  const actions = BUTTONS[server.state]
+  return actions.length ? [state, { type: 'actions', actions }] : [state]
 }
 
-// Reads status every second after an action while Odoo starts, at most about 2 minutes.
+const isMoving = (server: OdooServer) => server.state === 'starting' || server.state === 'updating'
+
+// Reads status after an action while modules are updated or Odoo starts; ended by another action or another task.
 async function follow($: EngineInterface, key: string, server: OdooServer): Promise<void> {
-  for (let i = 0; i < POLL_MAX; i++) {
-    if (server.state !== 'starting') return
-    await $.clock.sleep(POLL_MS)
-    if (taskKey(await odooSession($)) !== key) return
-    const read = await runServer($, 'status', key)
-    if (!read.server) return
+  const mine = ++followed
+  for (let spent = 0; isMoving(server) && spent < FOLLOW_MAX_MS; ) {
+    const wait = server.state === 'updating' ? POLL_UPDATE_MS : POLL_MS
+    await $.clock.sleep(wait)
+    spent += wait
+    if (mine !== followed || taskKey(await odooSession($)) !== key) return
+    const read = await runServer($, ['status'], key)
+    if (!read.server || mine !== followed) return
     server = read.server
     await applyServer($, server)
   }
 }
 
-async function act($: EngineInterface, verb: 'start' | 'stop' | 'restart'): Promise<void> {
+async function act($: EngineInterface, action: Action): Promise<void> {
   if (isActing) return
   isActing = true // before any await: two presses never run in parallel
+  followed++
+  let moving: { key: string; server: OdooServer } | undefined
   try {
     const key = taskKey(await odooSession($))
     if (!key) return
     const local = ((await $.state.get(LOCAL)).value ?? {}) as OdooLocal
-    await applyServer($, local.server ?? { state: 'stopped', port: 0, pid: null }, PENDING[verb])
-    const done = await runServer($, verb, key, verb === 'start' ? 15_000 : SLOW_MS)
+    await applyServer($, local.server ?? { state: 'stopped', port: 0, pid: null }, PENDING[action])
+    const done = await runServer($, COMMANDS[action], key, action === 'start' ? 15_000 : SLOW_MS)
     if (done.error) $.ui.toast(done.error)
     // the command rechecks the real state: on an error, show what is there now
-    const shown = done.server ?? (await runServer($, 'status', key)).server
+    const shown = done.server ?? (await runServer($, ['status'], key)).server
     if (taskKey(await odooSession($)) !== key) return
     await applyServer($, shown)
-    if (shown && !done.error) await follow($, key, shown)
+    if (shown && !done.error) moving = { key, server: shown }
   } finally {
-    isActing = false
+    isActing = false // before the follow: stop works while Odoo starts
   }
+  if (moving) await follow($, moving.key, moving.server)
 }
 
 async function readLogs($: EngineInterface, key: string): Promise<void> {
@@ -185,8 +213,11 @@ async function readLogs($: EngineInterface, key: string): Promise<void> {
 async function showLogs($: EngineInterface): Promise<void> {
   const key = taskKey(await odooSession($))
   if (!key) return
-  await readLogs($, key)
-  await $.ui.open({ id: PANE, title: `Logs ${key}` })
+  // Opened first, awaited by the press hook: only then does it count as asked by the person (placed at any width).
+  await $.state.set(LOGS, { key, text: 'reading...' })
+  const opened = await $.ui.open({ id: PANE, title: `Logs ${key}`, placement: 'full', closeOnEscape: true })
+  if (!opened.isPlaced) $.ui.toast(`Logs not shown: ${opened.reason}`)
+  void readLogs($, key)
 }
 
 /** Environment of local_url.py from the plugin options. */
@@ -227,12 +258,17 @@ export const register: Register = (on, options) => {
       const pick = (one: unknown) => JSON.stringify([(one as OdooSession | undefined)?.client, (one as OdooSession | undefined)?.taskId])
       if (pick(write.previous) !== pick(write.value)) void refresh($)
     }
-    const press = write.value as { section?: string; action?: string } | undefined
-    if (write.plugin === 'side-panel' && write.key === 'action' && press?.section === ID) {
-      if (press.action === 'logs') void showLogs($)
-      else if (press.action === 'start' || press.action === 'stop' || press.action === 'restart') void act($, press.action)
-    }
     return set
+  })
+
+  // Buttons of the block, drawn by side-panel: `<section>/<action>`.
+  on('ui.press', { plugin: 'side-panel' }, async ($, e, next) => {
+    const [section, action] = e.element.split('/')
+    if (section === ID) {
+      if (action === 'logs') await showLogs($)
+      else if (action && action in COMMANDS) void act($, action as Action)
+    }
+    return next(e)
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {

@@ -6,30 +6,40 @@ declare function setTimeout(fn: () => void, ms: number): unknown
 
 const URL = 'http://acme-4321.localhost:18101/odoo'
 const server = (state: string) => ({ state, port: 18101, pid: null })
-const rowOf = (local: object) => (sectionsOf({ url: URL, ...local } as never)[0]!.blocks[0] as { rows: { notes?: { text: string; tone: string }[]; actions?: { id: string; label: string }[] }[] }).rows[0]!
+type Block = { type: string; icon?: string; text?: string; tone?: string; value?: string; hover?: string[]; actions?: { id: string; label: string }[] }
+const partsOf = (section: unknown) => {
+  const blocks = (section as { blocks: Block[] } | undefined)?.blocks ?? []
+  return { state: blocks.find(one => one.type === 'state'), ids: blocks.find(one => one.type === 'actions')?.actions?.map(one => one.id) }
+}
+const shown = (extra: object) => partsOf(sectionsOf({ url: URL, server: extra } as never)[0])
 
 async function settled() {
   for (let i = 0; i < 20; i++) await new Promise<void>(resolve => setTimeout(resolve, 5))
 }
 
-test('each state: its dot, its word and its buttons', () => {
-  const cases: [string, string, string, string[]][] = [
-    ['running', '●', 'success', ['stop', 'restart', 'logs']],
-    ['stopped', '○', 'dim', ['start']],
+test('each state: its icon, its text and its buttons', () => {
+  const cases: [string, string, string, string[] | undefined][] = [
+    ['running', '●', 'success', ['stop', 'restart', 'update', 'logs']],
+    ['stopped', '○', 'dim', ['start', 'update']],
+    ['updating', '●', 'warning', ['stop', 'logs']],
     ['starting', '●', 'warning', ['stop', 'logs']],
-    ['failed', '✗', 'error', ['start', 'logs']],
-    ['external', '●', 'success', []],
+    ['failed', '✗', 'error', ['start', 'update', 'logs']],
+    ['external', '●', 'success', undefined],
   ]
-  for (const [state, dot, tone, ids] of cases) {
-    const row = rowOf({ server: server(state) })
-    expect(row.notes?.[0]).toEqual({ text: dot, tone })
-    expect(row.actions?.map(one => one.id)).toEqual(ids)
+  for (const [state, icon, tone, ids] of cases) {
+    const parts = shown(server(state))
+    expect(parts.state).toMatchObject({ icon, tone, text: state })
+    expect(parts.ids).toEqual(ids)
   }
-  expect(rowOf({ server: server('starting') }).notes?.[1]?.text).toBe('starting')
-  expect(rowOf({ server: server('external') }).notes?.[1]?.text).toBe('external')
-  expect(rowOf({ server: server('running') }).notes?.length).toBe(1)
-  expect(rowOf({ server: server('running') }).actions?.map(one => one.label)).toEqual(['■', '↻', 'logs'])
-  expect(rowOf({})).toEqual({ text: 'Local', tone: 'dim', value: 'acme-4321.localhost:18101/odoo', href: URL })
+  expect(shown(server('running')).state?.value).toBe('acme-4321.localhost:18101/odoo')
+  expect(shown({ ...server('failed'), error: 'exit code 1' }).state?.value).toBe('exit code 1')
+  // The modules of an update: counted, listed in the card, cut when there are many
+  expect(shown({ ...server('updating'), modules: ['a 1 -> 2', 'b (new)'] }).state).toMatchObject({ text: 'updating (2 modules)', hover: ['a 1 -> 2', 'b (new)'] })
+  const many = shown({ ...server('updating'), modules: Array.from({ length: 30 }, (_, i) => `m${i}`) }).state?.hover
+  expect(many?.length).toBe(12)
+  expect(many?.at(-1)).toBe('... 19 more')
+  // Without a state: the plain link
+  expect(sectionsOf({ url: URL })[0]?.blocks).toEqual([{ type: 'rows', rows: [{ text: 'Local', tone: 'dim', value: 'acme-4321.localhost:18101/odoo', href: URL }] }])
 })
 
 type Call = { argv: string[]; timeoutMs?: number }
@@ -70,8 +80,8 @@ function setup(answers: Record<string, ({ state?: string; error?: string; code?:
     await hooks[name]!($ as never, event as never, (async (e: unknown) => e) as never)
     await settled()
   }
-  const press = (action: string) => fire('state.set', { plugin: 'side-panel', key: 'action', value: { section: 'odoo-local', row: 'Local', action, nonce: 1 } })
-  const last = () => (rows.at(-1) as { blocks: { rows: { notes?: { text: string }[]; actions?: { id: string }[] }[] }[] } | undefined)?.blocks[0]?.rows[0]
+  const press = (action: string) => fire('ui.press', { plugin: 'side-panel', element: `odoo-local/${action}` })
+  const last = () => partsOf(rows.at(-1))
   const verbs = () => calls.filter(c => c.argv[0] === 'odoo-local').map(c => c.argv.slice(1, 3).join(' '))
   return { $, fire, press, calls, toasts, opened, state, last, verbs, hooks }
 }
@@ -80,18 +90,18 @@ test('read at the end of a turn: status of client-task, row with buttons', async
   const t = setup({ status: [{ state: 'running' }] })
   await t.fire('turn.complete')
   expect(t.verbs()).toEqual(['status acme-4321'])
-  expect(t.last()?.actions?.map(one => one.id)).toEqual(['stop', 'restart', 'logs'])
+  expect(t.last().ids).toEqual(['stop', 'restart', 'update', 'logs'])
 })
 
 test('missing command, or no task: plain link, no error', async () => {
   const missing = setup({ status: ['missing'] })
   await missing.fire('turn.complete')
-  expect(missing.last()?.actions).toBeUndefined()
+  expect(missing.last().ids).toBeUndefined()
   expect(missing.toasts).toEqual([])
   const base = setup({ status: [{ state: 'running' }] }, { client: 'acme' })
   await base.fire('turn.complete')
   expect(base.verbs()).toEqual([])
-  expect(base.last()?.actions).toBeUndefined()
+  expect(base.last().ids).toBeUndefined()
 })
 
 test('start: command run, returned state shown, status polled until running, then stop', async () => {
@@ -100,7 +110,7 @@ test('start: command run, returned state shown, status polled until running, the
   polled.calls.length = 0
   await polled.press('start')
   expect(polled.verbs()).toEqual(['start acme-4321', 'status acme-4321', 'status acme-4321', 'status acme-4321'])
-  expect(polled.last()?.actions?.map(one => one.id)).toEqual(['stop', 'restart', 'logs'])
+  expect(polled.last().ids).toEqual(['stop', 'restart', 'update', 'logs'])
   const count = polled.calls.length
   await settled()
   expect(polled.calls.length).toBe(count) // stable: no more polling
@@ -113,7 +123,7 @@ test('stop and restart wait for the old server: long timeout, transitional text,
   await t.press('stop')
   expect(t.calls[0]?.timeoutMs).toBeGreaterThanOrEqual(45_000)
   expect(t.verbs()).toEqual(['stop acme-4321'])
-  expect(t.last()?.actions?.map(one => one.id)).toEqual(['start'])
+  expect(t.last().ids).toEqual(['start', 'update'])
   const r = setup({ status: [{ state: 'running' }], restart: [{ state: 'running' }] })
   await r.fire('turn.complete')
   r.calls.length = 0
@@ -127,10 +137,10 @@ test('a failed start stops the polling and a returned error is toasted', async (
   failed.calls.length = 0
   await failed.press('start')
   expect(failed.verbs()).toEqual(['start acme-4321', 'status acme-4321'])
-  expect(failed.last()?.actions?.map(one => one.id)).toEqual(['start', 'logs'])
+  expect(failed.last().ids).toEqual(['start', 'update', 'logs'])
   const bad = setup({ status: [{ state: 'external' }], start: [{ error: 'port busy' }] })
   await bad.fire('turn.complete')
-  expect(bad.last()?.actions).toEqual([]) // external: no button
+  expect(bad.last().ids).toBeUndefined() // external: no button
   bad.calls.length = 0
   await bad.press('start')
   expect(bad.toasts).toEqual(['port busy'])
@@ -141,17 +151,17 @@ test('a second press during an action is ignored', async () => {
   const t = setup({ status: [{ state: 'stopped' }, { state: 'starting' }, { state: 'running' }], start: [{ state: 'starting' }] })
   await t.fire('turn.complete')
   t.calls.length = 0
-  const ev = { plugin: 'side-panel', key: 'action', value: { section: 'odoo-local', row: 'Local', action: 'start', nonce: 1 } }
-  const hook = t.hooks['state.set']!
+  const ev = { plugin: 'side-panel', element: 'odoo-local/start' }
+  const hook = t.hooks['ui.press']!
   const next = (async (e: unknown) => e) as never
-  await Promise.all([hook(t.$ as never, ev as never, next), hook(t.$ as never, { ...ev, value: { ...ev.value, nonce: 2 } } as never, next)])
+  await Promise.all([hook(t.$ as never, ev as never, next), hook(t.$ as never, ev as never, next)])
   await settled()
   expect(t.verbs().filter(v => v.startsWith('start'))).toEqual(['start acme-4321'])
 })
 
 test('a press of another section is ignored; the task changing stops the polling', async () => {
   const other = setup({ status: [{ state: 'stopped' }] })
-  await other.fire('state.set', { plugin: 'side-panel', key: 'action', value: { section: 'task-status', row: 'Local', action: 'start', nonce: 1 } })
+  await other.fire('ui.press', { plugin: 'side-panel', element: 'task-status/start' })
   expect(other.verbs()).toEqual([])
   const t = setup({ status: [{ state: 'stopped' }, { state: 'starting' }], start: [{ state: 'starting' }] })
   await t.fire('turn.complete')
@@ -161,16 +171,44 @@ test('a press of another section is ignored; the task changing stops the polling
   expect(t.verbs()).toEqual(['start acme-4321']) // no status after the task changed
 })
 
-test('logs: read at the press, pane titled Logs <client>-<task>; no output -> no logs', async () => {
+test('-u restarts with the update, then follows updating and starting until running', async () => {
+  const t = setup({ status: [{ state: 'stopped' }, { state: 'updating' }, { state: 'starting' }, { state: 'running' }], restart: [{ state: 'updating' }] })
+  await t.fire('turn.complete')
+  t.calls.length = 0
+  await t.press('update')
+  expect(t.calls[0]?.argv).toEqual(['odoo-local', 'restart', '--update', 'acme-4321', '--json'])
+  expect(t.calls.length).toBe(4)
+  expect(t.last().state?.text).toBe('running')
+})
+
+test('stop works while the start is followed, and ends that follow', async () => {
+  const t = setup({ status: [{ state: 'stopped' }, { state: 'starting' }], start: [{ state: 'starting' }], stop: [{ state: 'stopped' }] })
+  await t.fire('turn.complete')
+  const waits: (() => void)[] = []
+  t.$.clock.sleep = () => new Promise<void>(resolve => void waits.push(resolve))
+  await t.press('start')
+  expect(t.last().ids).toEqual(['stop', 'logs'])
+  await t.press('stop')
+  t.calls.length = 0
+  for (const wake of waits) wake()
+  await settled()
+  expect(t.calls).toEqual([])
+  expect(t.last().state?.text).toBe('stopped')
+})
+
+test('logs: the pane is opened by the press, then filled; no output -> no logs; not placed -> toast', async () => {
   const t = setup({ status: [{ state: 'running' }], logs: [{ out: 'a\nb\n' }] })
   await t.fire('turn.complete')
   await t.press('logs')
   expect(t.calls.at(-1)?.argv).toEqual(['odoo-local', 'logs', 'acme-4321', '-n', '200'])
-  expect(t.opened).toEqual([{ id: 'odoo-local-logs', title: 'Logs acme-4321' }])
+  expect(t.opened).toEqual([{ id: 'odoo-local-logs', title: 'Logs acme-4321', placement: 'full', closeOnEscape: true }])
   expect(t.state.get('session-labels-odoo-mgr/logs')).toEqual({ key: 'acme-4321', text: 'a\nb' })
   const empty = setup({ status: [{ state: 'failed' }], logs: [{ out: '' }] })
   await empty.press('logs')
   expect(empty.state.get('session-labels-odoo-mgr/logs')).toEqual({ key: 'acme-4321', text: 'no logs' })
+  empty.$.ui.open = async () => ({ isPlaced: false, reason: 'too narrow' }) as never
+  await empty.press('logs')
+  expect(empty.toasts).toEqual(['Logs not shown: too narrow'])
 })
 
 test('the logs pane shows the last lines, newest at the bottom', async ($, on) => {

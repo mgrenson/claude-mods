@@ -321,6 +321,7 @@ test('a rule between zones, not beside a progress bar or a frame; a count row jo
   expect(isRuled(at('session'), at('cost'))).toBe(true)
   expect(isJoined(pills, progress)).toBe(true)
   expect(isJoined(progress, pills)).toBe(false)
+  expect(isJoined({ type: 'state', icon: '●', text: 'running' }, { type: 'actions', actions: [] })).toBe(true)
 })
 
 test('sections are grouped by zone, in order; links joined to head', () => {
@@ -516,68 +517,49 @@ test('repeated rows: one per label and value, the linked one kept, else the last
   expect(withoutRepeatedRows([base, { ...odoo, blocks: [{ type: 'rows', rows: [row('other')] }] }])[0]?.blocks).toEqual(base.blocks)
 })
 
-// A row with buttons: the Local row of session-labels-odoo-mgr.
+// A state and its buttons: the local server of session-labels-odoo-mgr.
 const LOCAL: PanelSection = {
   id: 'odoo-local',
-  zone: 'links',
-  order: 1,
-  blocks: [{
-    type: 'rows',
-    rows: [
-      { text: 'Local', tone: 'dim', value: 'localhost:18105', valueTone: 'default', notes: [{ text: '●', tone: 'success' }], actions: [{ id: 'stop', label: 'Stop', tone: 'error' }, { id: 'logs', label: 'Logs' }] },
-      { text: 'PR', tone: 'dim', value: '#88' },
-    ],
-  }],
+  zone: 'server',
+  order: 0,
+  title: 'Local server',
+  blocks: [
+    { type: 'state', icon: '●', text: 'updating (1 module)', tone: 'warning', value: 'localhost:18105', hover: ['sale_x 1.0 -> 1.1'] },
+    { type: 'actions', actions: [{ id: 'stop', label: '■ stop', tone: 'error' }, { id: 'logs', label: 'logs' }] },
+  ],
+  inline: { zone: 'line', blocks: [{ type: 'actions', actions: [{ id: 'stop', label: '■ stop' }] }] },
 }
 
 // Listens like a contributing mod: the presses of its own section, kept in its own $.state value.
 const LISTENER = {
   name: 'listener',
   register(on: Parameters<TestBody>[1]) {
-    on('state.set', { plugin: 'side-panel', key: 'action' }, async ($, e, next) => {
-      const done = await next(e)
-      const heard = (e.value as { section: string; action: string } | undefined)
-      if (heard?.section === 'odoo-local') {
-        const log = { plugin: 'listener', key: 'heard' } as never
-        const held = ((await $.state.get(log)) as { value?: string[] }).value ?? []
-        await $.state.set(log, [...held, heard.action] as never)
-      }
-      return done
+    on('ui.press', { plugin: 'side-panel' }, async ($, e, next) => {
+      const log = { plugin: 'listener', key: 'heard' } as never
+      const held = ((await $.state.get(log)) as { value?: string[] }).value ?? []
+      await $.state.set(log, [...held, e.element] as never)
+      return next(e)
     })
   },
 }
 
-test('a row with actions draws its buttons; a press writes {side-panel, action}, seen by another plugin; identical presses both land', { plugins: [LISTENER] }, async ($, on) => {
+test('a state with its hover card and its buttons; a press is heard by another plugin; no button inline', { plugins: [LISTENER] }, async ($, on) => {
   const state = engine(on, CONTEXT, [], [LOCAL])
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
-    expect((await ui.find({ key: 'odoo-local/Local/stop' }))?.text).toContain('Stop')
-    expect((await ui.find({ key: 'odoo-local/Local/logs' }))?.text).toContain('Logs')
+    expect((await ui.find({ type: 'Text', text: /^● / }))?.text).toBe('● updating (1 module)')
     expect((await ui.find({ type: 'Text', text: /^localhost:18105$/ }))?.text).toBe('localhost:18105')
-    expect((await ui.find({ type: 'Text', text: /^●$/ }))?.text).toBe('●')
-    // The row without actions is drawn as before: its value, no button
-    expect((await ui.find({ type: 'Text', text: /^#88$/ }))?.text).toBe('#88')
-    expect(await ui.find({ key: 'odoo-local/PR/stop' })).toBeUndefined()
+    expect((await ui.find({ type: 'Text', text: /^sale_x/ }))?.text).toBe('sale_x 1.0 -> 1.1')
+    expect((await ui.find({ key: 'odoo-local/stop' }))?.text).toContain('■ stop')
     await ui.unmount()
   }
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  const seen = () => state.get('side-panel/action')
-  expect(seen()).toBeUndefined()
-  await ui.press({ key: 'odoo-local/Local/stop' })
-  expect(seen()).toEqual({ section: 'odoo-local', row: 'Local', action: 'stop', nonce: 1 })
-  await ui.press({ key: 'odoo-local/Local/stop' })
-  expect(seen()).toEqual({ section: 'odoo-local', row: 'Local', action: 'stop', nonce: 2 })
-  await ui.press({ key: 'odoo-local/Local/logs' })
-  expect(state.get('listener/heard')).toEqual(['stop', 'stop', 'logs'])
+  await ui.press({ key: 'odoo-local/stop' })
+  await ui.press({ key: 'odoo-local/stop' })
+  await ui.press({ key: 'odoo-local/logs' })
+  expect(state.get('listener/heard')).toEqual(['odoo-local/stop', 'odoo-local/stop', 'odoo-local/logs'])
   await ui.unmount()
-})
-
-test('a row without actions is drawn without button', async ($, on) => {
-  const plain: PanelSection = { id: 'plain', zone: 'links', order: 1, blocks: [{ type: 'rows', rows: [{ text: 'PR', tone: 'dim', value: '#88', notes: [{ text: 'Approved', tone: 'success' }] }] }] }
-  engine(on, CONTEXT, [], [plain])
-  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect((await ui.find({ type: 'Text', text: /^#88$/ }))?.text).toBe('#88')
-  expect((await ui.find({ type: 'Text', text: /^Approved$/ }))?.text).toBe('Approved')
-  expect(await ui.find({ type: 'Button' })).toBeUndefined()
-  await ui.unmount()
+  const inline = await $.ui.mount({ ...PANE, props: { ...PANE.props, placement: 'inline' }, surface: 'terminal' })
+  expect(await inline.find({ type: 'Button' })).toBeUndefined()
+  await inline.unmount()
 })

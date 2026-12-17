@@ -85,7 +85,9 @@ Docked pane (beside the chat):
 ├─ head ────────────────────────────────────────────────┤
 │ ‹ Task, Version, Flow ›   session-labels-odoo, task-status
 ├─ links ───────────────────────────────────────────────┤
-│ ‹ Local, Repo, Branch, PR › session-labels-odoo-mgr, github-link
+│ ‹ Repo, Branch, PR ›      github-link
+├─ server ──────────────────────────────────────────────┤
+│ ‹ Local server, buttons › session-labels-odoo-mgr
 ├─ status ──────────────────────────────────────────────┤
 │ ‹ pills, bar, phases with cost ›   task-status (+ collect-usage)
 ├─ cost ────────────────────────────────────────────────┤
@@ -294,7 +296,6 @@ Contract and queries: [session-labels README, "Contract for readers"](session-la
 | `{session-labels-odoo-mgr, logs}` | session-labels-odoo-mgr | `{key, text}`: last lines of the server log, for its pane | - |
 | `{github-link, pr}`, `{github-link, repo}`, `{github-link, watches}` | github-link | PR followed, repo + branch of the folder, watch requests | task-status (`pr`) |
 | `{side-panel, sections}`, `{side-panel, base}` | side-panel | sections pushed, cwd / branch / model (id, name, effort) | side-panel; session-labels-odoo (`base`: branch shown) |
-| `{side-panel, action}` | side-panel | `{section, row, action, nonce}`: last press of a row button | session-labels-odoo-mgr |
 | `{side-panel, usage}` | side-panel | `{tokens, window, percent, limits}`: context now, quotas 5h / 7d `{kind, percent, resetsAt}` (from `$.session.usage()`) | side-panel |
 
 Contracts: `types/index.d.ts` of each producer; a consumer declares locally the part it reads.
@@ -303,7 +304,7 @@ Contracts: `types/index.d.ts` of each producer; a consumer declares locally the 
 
 | API | given by | used by | what |
 |---|---|---|---|
-| `$.panel.section({id, zone, order, blocks, inline})`, `$.panel.remove({id})` | side-panel | task-status, collect-usage, github-link, session-labels-odoo, session-labels-odoo-mgr | a section of the pane, in a zone: `usage`, `session`, `head`, `links`, `status`, `cost`, `next`, `details` (docked), `top`, `line`, `bottom` (inline) |
+| `$.panel.section({id, zone, order, blocks, inline})`, `$.panel.remove({id})` | side-panel | task-status, collect-usage, github-link, session-labels-odoo, session-labels-odoo-mgr | a section of the pane, in a zone: `usage`, `session`, `head`, `links`, `server`, `status`, `cost`, `next`, `details` (docked), `top`, `line`, `bottom` (inline) |
 | `$.githubLink.watch({source, ref?, dir?, repo?})` | github-link | task-status (`ref` from the field `pr`, `repo` from the field `repo`), session-labels-odoo (`dir` = worktree, else `repo` of the client) | which PR to follow; `repo`: the repo shown when no folder has a GitHub `origin` |
 | `$.taskStatus.profiles({source, dir})` | task-status | task-status-odoo-ps | a folder of profiles |
 | `$.sessionLabels.resolvers({source, path, priority?})` | session-labels | task-status (priority 10), session-labels-odoo (`odoo_labels.py`, priority 20) | registers a resolver (`<command> resolve`, JSON in / out: labels of a session); lower priority first, `session-name` = 1000; CLI `session-labels resolvers`; protocol in the session-labels README |

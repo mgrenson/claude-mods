@@ -12,7 +12,7 @@ nothing. Without them, side-panel shows only the session section.
 | **task-status-odoo-ps** | gives its `profiles/` folder to task-status (`$.taskStatus.profiles`, at each session start); no section | none | none |
 | **collect-usage** | cost of the session and of its task, quota | `usage` (`collect_usage.py pane --json` + texts) | `usage` (order 1: `Session` row), `cost`; cost per phase read by task-status |
 | **session-labels-odoo** | Odoo session: rows `Task` (odoo.com link), `Version`, `Flow` (staging only), `Branch` (only when side-panel shows none or another); gives the worktree, else the repo of the client, to github-link | `odoo` (`odoo_labels.py state`) | `head` (order 1) |
-| **session-labels-odoo-mgr** | row `Local`: link to the local instance (personal) | `local` | `links` (order 1) |
+| **session-labels-odoo-mgr** | block `Local server`: state, link, start / stop / restart / `-u` / logs buttons (personal) | `local`, `logs` | `server`; `links` (order 1) for the plain link, without a state |
 | **github-link** | repo + branch of the session (git), its PR (`gh`): rows `Repo`, `Branch` (link once pushed), `PR` (number as a link, state in color); `$.githubLink.watch` | `pr`, `repo`, `watches` | `links` (order 5) |
 
 The only link between plugins is the side-panel contract (`types/index.d.ts`: blocks, tones, zone names). Providers
@@ -104,7 +104,8 @@ Full screen, next to the chat (order fixed by side-panel, unknown zone last):
 | `usage` | Model row (name and effort, option `showModel`), Context / 5h / 7d rows (option `showUsage`) (order 0); `Session` row: cost of the session (order 1) | side-panel, collect-usage |
 | `session` | labels (per the `showLabel<Key>` options, by default without `subject`; without `task` / `file` when a section fills `head` or `status`, without `phase` / `pass` when one fills `status`, without `subject` when the session title holds it), `Path`, `Branch`; no session title | side-panel |
 | `head` | task title (only when the session has no title), `closed` (order 0); rows `Task`, `Version`, `Flow`, `Branch` (order 1) | task-status, session-labels-odoo |
-| `links` | row `Local` (1), rows `Repo`, `Branch`, `PR` and its state (5); `PR` row of task-status (10, only without github-link) | session-labels-odoo-mgr, github-link, task-status |
+| `links` | row `Local` (1, only without a server state), rows `Repo`, `Branch`, `PR` and its state (5); `PR` row of task-status (10, only without github-link) | session-labels-odoo-mgr, github-link, task-status |
+| `server` | `Local server`: state, link, buttons | session-labels-odoo-mgr |
 | `status` | pills (KO, waits outside phases) and `done/total`, progress bar, cost legend, phases with dotted leaders, `×N`, wait, orchestrator / agents bar and amount | task-status |
 | `cost` | phases outside the task (dotted leaders), models without a price, error | collect-usage |
 | `next` | Next action (box) | task-status |
@@ -119,7 +120,7 @@ Above the prompt (classic mode):
 | `line` | one line shared by all: pills and count (task-status), `≈ total` of the task (collect-usage), links (`#id`, Local, `PR #n`) |
 | `bottom` | `Next: ...` truncated |
 
-Dotted leaders, bars and legends are drawn full screen only. Apart from the usage line, the `session` section has nothing
+Dotted leaders, bars, legends and buttons are drawn full screen only. Apart from the usage line, the `session` section has nothing
 above the prompt: a session without a task shows only that line.
 
 Every `rows` block of the pane shares one label column (the widest label, a third of the width at most): one fact
@@ -132,9 +133,9 @@ frame, after one that ends on a frame.
 
 - session-labels-odoo reads the `project` / `task` labels (`now` of session-labels), publishes `odoo` and pushes its
   rows (`Branch` compared with `{side-panel, base}`); it gives the worktree of the task to github-link (`$.githubLink.watch({source, dir})`), else the repo of the client (`{source, repo}`). session-labels-odoo-mgr reads
-  `odoo` and adds the `Local` row.
+  `odoo` and adds the `Local server` block.
 - task-status gives the `pr` field of the task to github-link (`ref`, takes priority). github-link publishes `pr`; task-status
   hears its write and runs `task_status.py github` (phases of the `github` mapping of the profile, field `pr`, origin
   `github`), then reads the task again.
-- Buttons on a row (`actions` of a `rows` row): a press is written by side-panel to `{side-panel, action}` with the id of the section; the owner of the section hears it with `state.set` and acts (side-panel runs nothing). A new press is a new write (`nonce`).
+- Buttons (`actions` block): the owner of the section hears the press with `ui.press` (`<section id>/<action id>`) and acts (side-panel runs nothing).
 - No component writes into the data of another: each one publishes, the reader decides.

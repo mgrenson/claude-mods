@@ -19,9 +19,9 @@ Claude Code plugin (TypeScript module only): a pane beside the chat, opened in *
   - docked: rows `Context`, `5h`, `7d` under the `Model` row (the model sets the window and spends the quotas); inline: see below
 - **one row per fact**: the `rows` blocks of every zone share one label column (the widest label, a third of the width at most, + 2), so all values start at the same column; a value too long is cut from the start
 - **pushed sections**, laid out by side-panel in zones; a plugin only picks its zone:
-  - docked (fullscreen layout), in this order: `usage`, `session`, `head` (rows of the task), `links` (more rows of the task), `status` (pills, progress, phases), `cost`, `next`, `details`; unknown zone at the end; within a zone, by `order`; one docked row per label and value across the sections (the linked one, else the last: a `Branch` row of github-link hides the same one of the `session` zone)
+  - docked (fullscreen layout), in this order: `usage`, `session`, `head` (rows of the task), `links` (more rows of the task), `server` (local server), `status` (pills, progress, phases), `cost`, `next`, `details`; unknown zone at the end; within a zone, by `order`; one docked row per label and value across the sections (the linked one, else the last: a `Branch` row of github-link hides the same one of the `session` zone)
   - inline (above the prompt), first a row drawn by side-panel itself, never cut: folder, model and usage (below), then `top` (rows of their own: phases), `line` (one wrapping row shared by every plugin: pills, count, cost, links, meta), `bottom` (next action, cut to one row); the base sections add nothing else there; with `showUsage` off, a session without a task shows nothing above the prompt
-  - leaders, bars and legends: docked only; the sections of a zone follow each other; `head` and `links` are one block; between zones a dim rule across the width, or an empty row when the next zone opens on a progress bar (its count row included) or a frame, when the previous one ends on a frame, and between `session` and the `head` / `links` block
+  - leaders, bars, legends and buttons: docked only; the sections of a zone follow each other; `head` and `links` are one block; between zones a dim rule across the width, or an empty row when the next zone opens on a progress bar (its count row included) or a frame, when the previous one ends on a frame, and between `session` and the `head` / `links` block
 - closed by hand: stays closed for the session; `/panel` opens it again
 
 What you see, docked, with session-labels, session-labels-odoo (-mgr), task-status, github-link and collect-usage installed (illustration; zone and provider on the right):
@@ -41,8 +41,11 @@ Branch    17.0-acme-4321-mgr
 Task      #4321                                head      odoo.com link (session-labels-odoo)
 Version   17.0                                           (session-labels-odoo)
 Flow      staging                                        only when staging (session-labels-odoo)
-Local     localhost:8069                       links     local instance link (session-labels-odoo-mgr)
-PR        #88 Approved                                   PR link and its state in color (github-link)
+PR        #88 Approved                         links     PR link and its state in color (github-link)
+──────────────────────────────────────────────
+Local server                                   server    state, link, buttons (session-labels-odoo-mgr)
+● running  localhost:8069
+[ ■ stop ] [ ↻ restart ] [ -u ] [ logs ]
 
 [ Your turn ]               2/4                status    pills and count, progress bar (task-status)
 ≈ 2.00 €          ■ orchestrator ■ agents      legend, total of the task
@@ -100,24 +103,24 @@ Consumers send data only; the vocabulary is fixed by `types/index.d.ts` (a provi
 | `progress` | `segments: {value, tone}[]`, `total` | one bar across the width, the rest of `total` dim | same |
 | `items` | `items: {text, icon?, tone?, isBold?, notes?, value?, bar?}[]`, `leaders?`, `barScale?` | one row per item; `leaders`: dots up to `value`; `bar` (segments) at the start of the dots, one column and one width for the block, its tones split the item (orchestrator / agents); `barScale: 'amount'`: length follows the bar total, the largest full | texts only, on one wrapping row (no `value`, notes, bars) |
 | `legend` | `text?`, `keys: {text, tone}[]` | text on the left, colored `■` keys on the right | not drawn |
-| `rows` | `rows: {text, tone?, value, valueTone?, href?, notes?, actions?}[]` | `text` (label, usually `dim`) in the label column shared by the whole pane, then `value` (a link when `href`), then the `notes` (`{text, tone}`, e.g. the state of a PR); the way to show one fact per row; `actions` (`{id, label, tone?}`): buttons at the end of the row, never cut (the value is cut first), see "Buttons on a row" | same |
+| `rows` | `rows: {text, tone?, value, valueTone?, href?, notes?}[]` | `text` (label, usually `dim`) in the label column shared by the whole pane, then `value` (a link when `href`), then the `notes` (`{text, tone}`, e.g. the state of a PR); the way to show one fact per row | same |
+| `state` | `icon`, `text`, `tone?`, `value?`, `href?`, `hover?: string[]` | `icon text` in its tone, then `value` (a link when `href`); `hover`: lines of a card shown above it under the pointer | same, without the card |
+| `actions` | `actions: {id, label, tone?}[]` | buttons on one wrapping row, joined to a `state` before them, see "Buttons" | not drawn |
 | `callout` | `title`, `text`, `tone?` (default `accent`) | framed box, `▸ title` | one row `title: text` |
 | `text` | `text`, `tone?`, `isBold?` | one text | same |
 
 - tones: `default`, `dim`, `inactive`, `success`, `warning`, `error`, `active` (blue), `accent` (Claude orange), `pink`, `lavender`; side-panel alone turns them into colors (a pill with `default` tone is orange)
-- zones, docked, in this order: `usage` (side-panel's model and usage rows at order 0, then rows of others: cost of the session), `session` (side-panel's own), `head` and `links` (rows of the task, drawn as one block), `status` (pills, progress, phases), `cost`, `next`, `details`; any other name goes last; within a zone by `order`. Inline: `top`, `line`, `bottom`
+- zones, docked, in this order: `usage` (side-panel's model and usage rows at order 0, then rows of others: cost of the session), `session` (side-panel's own), `head` and `links` (rows of the task, drawn as one block), `server` (local server), `status` (pills, progress, phases), `cost`, `next`, `details`; any other name goes last; within a zone by `order`. Inline: `top`, `line`, `bottom`
 - label keys read by the base section (`{session-labels, now}`): any, per the `showLabel<Key>` options; the table "Vocabulary consumed" of the [top README](../README.md#vocabulary-consumed) lists them
 
-### Buttons on a row
+### Buttons
 
-A `rows` row may carry `actions: {id, label, tone?}[]`, drawn as buttons at the end of the row (`tone` colors the label; a state dot is a note, `notes: [{ text: '●', tone: 'success' }]`). Pressing one writes `{side-panel, action}` = `PanelPress` `{ section, row, action, nonce }`: the `id` of the section, the `text` of the row, the `id` of the action; `nonce` grows with each press, so two identical presses are two writes. The owner of the section hears it with `state.set` (any plugin hears the writes of another, no dependency) and ignores the presses of other sections:
+An `actions` block holds `{id, label, tone?}[]`, drawn as buttons (`tone` colors the label). side-panel runs nothing on a press: the owner of the section hears it with `ui.press` (no dependency), `e.element` = `<section id>/<action id>`, and ignores the presses of other sections. What the hook awaits (`$.ui.open`) counts as asked by the person, so a pane is placed at any terminal width; detached work does not.
 
 ```ts
-on('state.set', { plugin: 'side-panel', key: 'action' }, async ($, e, next) => {
-  const done = await next(e)
-  const press = e.value // { section, row, action, nonce } | undefined
-  if (press?.section === 'odoo-local' && press.action === 'stop') void stopServer($)
-  return done
+on('ui.press', { plugin: 'side-panel' }, async ($, e, next) => {
+  if (e.element === 'odoo-local/stop') void stopServer($)
+  return next(e)
 })
 ```
 
