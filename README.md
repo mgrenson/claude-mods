@@ -229,6 +229,7 @@ plugin-backup exports the bases of the plugins that register with it (session-la
 - publish: `$.state` `{<plugin>, <key>}` in a session, written only when it changed; a CLI (`--json`) out of a session; for bulk reads by SQL, a read-only view of its base, versioned (`<name>_v1`, never changed: a new shape is `_v2`) and documented as a contract in its README
 - read: `$.state.get` and a `state.set` hook to follow changes, or the CLI; by SQL only through a published view, base attached read-only (`file:<path>?mode=ro`), never its tables, never writing; never the code of another plugin
 - give something to another plugin: through its API (`$.panel`, `$.githubLink`, `$.taskStatus`), called softly (`try { ... } catch {}`) when it is not a declared dependency
+- nothing of the user's setup in a plugin (command, skill, script, path, git config key): the plugin has the mechanism, the conf of the user gives the names
 - every plugin works alone: a missing peer means less shown, never an error
 
 session-labels is the only writer of labels (it exports and imports them itself: `session-labels export` / `import`, `labels.tsv`; collect-usage `import` skips that file and needs `session-labels import` first): task-status gives its answers through a resolver and only asks session-labels to run again (`resolve --session`, `relabel`) or, when an old manual label contradicts it, to record the choice (`set --origin manual`).

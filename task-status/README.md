@@ -113,6 +113,7 @@ skills:
   my-review: quality
 ```
 
+- for a profile given by a plugin: a line `skill <profile> my-review quality` in `keys.conf`, no copy of the profile
 - name without prefix: `my-review` matches `plugin:my-review` and `path:my-review` too
 - forward only: the phase is `todo`, belongs to the flow of the task, and all phases of the later steps are `todo` or
   `skipped`; else nothing changes. Written like a `set` (earlier phases closed), origin `task-status`
@@ -160,7 +161,8 @@ In the config dir (`$TASK_STATUS_CONFIG`, else `<data>/config/`; the old `~/.con
 - `profiles/<name>.yaml`: phases of a profile; else the folders other plugins give (`$.taskStatus.profiles`, e.g.
   `odoo-ps` of [task-status-odoo-ps](../task-status-odoo-ps/README.md); `task-status profiles` lists them), else
   `profiles/` of the plugin (`default`)
-- `keys.conf`: profile of a new task (`profile` lines), key of a task file outside the session-labels layout (`file`
+- `keys.conf`: profile of a new task (`profile` lines), your own commands and skills added to a profile (`done_next <profile>
+  <text>`, `skill <profile> <skill> <phase>`; they win over the profile), key of a task file outside the session-labels layout (`file`
   lines, also the fallback when session-labels is missing): copy `keys.conf.example` (in the plugin folder) there and adapt it:
   `cp <plugin folder>/keys.conf.example "$(task-status config-dir)/keys.conf"`
 

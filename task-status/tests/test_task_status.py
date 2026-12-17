@@ -52,7 +52,9 @@ class Base(unittest.TestCase):
                     f"file {self.files}/odoo/{{client}}/{{id}}-{{rest}}.md odoo/{{client}}/{{id}}\n"
                     f"file {self.files}/shared/plan-{{path}}.md shared/{{path}} track\n"
                     f"file {self.files}/shared/{{path}}.md shared/{{path}}\n"
-                    "profile odoo/* odoo-ps\n")
+                    "profile odoo/* odoo-ps\n"
+                    "done_next odoo-ps my-clean {project} (drops the DB)\n"
+                    "skill odoo-ps my-analysis brainstorming\nskill odoo-ps my-review quality\n")
         self.conn = ts.connect()
         ts.give_dirs(self.conn, "task-status-odoo-ps", ODOO_PS)
 
@@ -435,6 +437,15 @@ class TestPane(Base):
         self.run_cli("set", "--task", "shared/x", "b=ok", "next=")  # next given: kept as given
         self.assertNotIn("next", ts.state(self.conn, "shared/x")["fields"])
 
+    def test_profile_names_no_tool(self):
+        profile = ts.load_profile("odoo-ps")
+        self.assertEqual(profile["done_next"], "my-clean {project} (drops the DB)")
+        self.assertEqual(profile["skills"], {"my-analysis": "brainstorming", "my-review": "quality"})
+        self.assertEqual(ts.profile_conf("default"), ("", {}))
+        os.remove(f"{self.tmp.name}/config/keys.conf")  # published profile alone: no command, no skill
+        profile = ts.load_profile("odoo-ps")
+        self.assertFalse({"done_next", "skills"} & set(profile))
+
     def test_title_without_key_prefix_and_flow(self):
         path = self.write("odoo/acme/4321-x.md", "# 4321 (v2) - Change recurring tasks\n")
         self.new("odoo/acme/4321", "odoo-ps", path=path)
@@ -444,9 +455,9 @@ class TestPane(Base):
 
     def test_done_next_from_key(self):
         os.makedirs(f"{self.tmp.name}/config/profiles")
-        with open(f"{self.tmp.name}/config/profiles/odoo-ps.yaml", "w") as f:
+        with open(f"{self.tmp.name}/config/profiles/p.yaml", "w") as f:
             f.write("phases:\n  - key: a\ndone_next: clean {client} {id} {other}\n")
-        self.new("odoo/acme/4321", "odoo-ps")
+        self.new("odoo/acme/4321", "p")
         self.assertEqual(ts.key_vars("odoo/acme/4321"), {"area": "odoo", "project": "acme", "item": "4321",
                                                            "client": "acme", "id": "4321"})
         self.assertEqual(ts.key_vars("shared/a/b"), {"area": "shared", "project": "a", "item": "b", "path": "a/b"})
@@ -597,7 +608,7 @@ class TestCascade(Base):
         self.assertEqual(out.returncode, 0, out.stderr)
         st = ts.state(self.conn, self.K)
         self.assertTrue(ts.finished(st["phases"]))
-        self.assertTrue(st["fields"]["next"].startswith("cl clean acme"))
+        self.assertTrue(st["fields"]["next"].startswith("my-clean acme"))
 
     def test_github_origin(self):
         self.branch()
@@ -635,10 +646,10 @@ class TestSkills(Base):
         self.assertEqual(list(self.conn.iterdump()), dump)
 
     def test_forward_with_cascade(self):
-        self.launch("ps-analysis")
+        self.launch("my-analysis")
         self.assertEqual(self.phases()["brainstorming"], "active")
         self.set(self.K, "implementation=active")
-        self.launch("ps-implement-review")
+        self.launch("my-review")
         phases = self.phases()
         self.assertEqual([phases[k] for k in ("brainstorming", "analysis", "implementation", "quality", "local-validation")],
                          ["done", "done", "done", "active", "todo"])
@@ -646,8 +657,8 @@ class TestSkills(Base):
                          [("s1", "task-status")])
 
     def test_typed_and_prefixed(self):
-        for name, typed in (("plugin:ps-implement-review", False), ("apps/web:ps-implement-review", False),
-                            ("ps-implement-review", True), ("plugin:ps-implement-review", True)):
+        for name, typed in (("plugin:my-review", False), ("apps/web:my-review", False),
+                            ("my-review", True), ("plugin:my-review", True)):
             with self.subTest(name=name, typed=typed):
                 self.set(self.K, "quality=todo", "implementation=active")
                 self.launch(name, typed=typed)
@@ -655,7 +666,7 @@ class TestSkills(Base):
 
     def test_flow_field_and_skipped_later(self):
         self.set(self.K, "flow=staging", "implementation=active", "uat=skip")
-        self.launch("ps-implement-review")  # a later phase skipped is not started
+        self.launch("my-review")  # a later phase skipped is not started
         self.assertEqual((self.phases()["quality"], self.phases()["uat"]), ("active", "skipped"))
 
     def test_never_back(self):
@@ -665,17 +676,17 @@ class TestSkills(Base):
             with self.subTest(pairs=pairs):
                 self.set(self.K, *(f"{k}=todo" for k in self.phases()))
                 self.set(self.K, *pairs)
-                self.unchanged("ps-implement-review")
-                self.unchanged("ps-implement-review", typed=True)
+                self.unchanged("my-review")
+                self.unchanged("my-review", typed=True)
 
     def test_nothing(self):
         self.unchanged("other-skill")
-        self.unchanged("ps-implement-review-x")
+        self.unchanged("my-review-x")
         self.unchanged("")
-        self.unchanged("ps-implement-review", session="s2")  # no task
+        self.unchanged("my-review", session="s2")  # no task
         self.new("shared/x")
         ts.bind(self.conn, "s3", "shared/x", "")
-        self.unchanged("ps-implement-review", session="s3")  # profile without skills
+        self.unchanged("my-review", session="s3")  # profile without skills
         os.makedirs(f"{self.tmp.name}/config/profiles")
         with open(f"{self.tmp.name}/config/profiles/p.yaml", "w") as f:
             f.write("phases:\n  - key: a\n  - key: b\nflows:\n  main: [a]\nskills:\n  out: b\n  typo: nope\n")
@@ -765,7 +776,7 @@ class TestGithub(Base):
         self.assertEqual(self.github(reviewDecision="APPROVED", state="MERGED"), "changed: review release next")
         st = self.st()
         self.assertEqual((st["phases"]["review"], st["phases"]["release"]), ("done", "done"))
-        self.assertTrue(st["fields"]["next"].startswith("cl clean acme "))
+        self.assertTrue(st["fields"]["next"].startswith("my-clean acme "))
         origins = {r[0] for r in self.conn.execute("SELECT origin FROM events WHERE name LIKE 'phase:%' AND "
                                                     "session = '' AND value = 'ko'")}
         self.assertEqual(origins, {"github"})
@@ -1121,7 +1132,7 @@ class TestSession(Base):
         self.assertEqual(ts.binding(self.conn, "s2"), ("shared/new", ""))
 
     def test_file(self):
-        # attach a file to a task created without one (cl), then follow its move (archive)
+        # attach a file to a task created without one, then follow its move (archive)
         self.new("odoo/acme/4321", "odoo-ps")
         self.ctx("set", "task=odoo/acme/4321", "--session", "s1", "--from", "2026-12-04T10:00:00.000Z",
                  "--origin", "odoo")
@@ -1177,7 +1188,7 @@ class TestSession(Base):
         # pattern without track -> nothing
         self.assertEqual(write(self.write("shared/notes.md", "x\n")), "")
         self.assertIsNone(ts.get_task(self.conn, "shared/notes"))
-        # task created before its file (cl) -> attached; renamed file -> followed
+        # task created before its file -> attached; renamed file -> followed
         self.new("odoo/acme/4321", "odoo-ps")
         short = self.write("odoo/acme/4321-a.md", "# A\n")
         self.assertIn(f"task odoo/acme/4321: file {short}", write(short, "s2"))

@@ -45,6 +45,8 @@ class TestOdoo(unittest.TestCase):
             "client_var repo ADDONS_PATH",
             "client_var db DB",
             "client_var branch BRANCH",
+            "stacked_base branch.{branch}.my-base",
+            "worktree_hint Ports: `my-tool status {db} {task_id}`.",
             "task value ignored",
         ]) + "\n")
         self.settings = odoo.conf(self.conf)
@@ -186,7 +188,7 @@ class TestOdoo(unittest.TestCase):
         self.assertIn(f"Task file: {self.task}.", text)
         self.assertIn(f"worktree {wt} (branch 18.0-1234567-x) -> work and commit only there, never in the main repo "
                       f"{self.repo}.", text)
-        self.assertIn("`odoo-task-db status odoo18_acme 1234567`", text)
+        self.assertIn("Ports: `my-tool status odoo18_acme 1234567`.", text)
         self.assertIn('Session name already set: "odoo/acme/1234567 : implementation - big feature"', text)
         self.assertNotIn("base branch", text)
         self.assertFalse(self.asked)
@@ -196,13 +198,13 @@ class TestOdoo(unittest.TestCase):
         touch(f"{self.dir}/clients/acme/CLAUDE.md", f"- ODOO_VERSION : saas-17.4\n- ADDONS_PATH : {self.repo}\n"
                                                      "- DB : acme_db\n- BRANCH : saas-17.4-acme\n")
         text = self.context(wt)
-        self.assertIn("`odoo-task-db status acme_db 1234567`", text)
+        self.assertIn("`my-tool status acme_db 1234567`", text)
         self.assertIn("base branch of the client = saas-17.4-acme", text)
         self.assertIn("`gh pr create --base saas-17.4-acme`", text)
 
     def test_context_stacked(self):
         wt = self.worktree()
-        git("-C", self.repo, "config", "branch.18.0-1234567-x.cl-base", "18.0-group")
+        git("-C", self.repo, "config", "branch.18.0-1234567-x.my-base", "18.0-group")
         self.assertNotIn("stacked", self.context(wt))  # not on origin (any more): ignored
         git("-C", self.repo, "update-ref", "refs/remotes/origin/18.0-group", "HEAD")
         touch(f"{self.dir}/clients/acme/CLAUDE.md", f"- ODOO_VERSION : odoo18\n- ADDONS_PATH : {self.repo}\n"
@@ -211,13 +213,17 @@ class TestOdoo(unittest.TestCase):
         self.assertIn("base branch of the task = 18.0-group", text)
         self.assertIn("`gh pr create --base 18.0-group`", text)
         self.assertNotIn("18.0-acme", text)  # one base only
+        del self.settings["stacked_base"], self.settings["worktree_hint"]  # optional keys
+        text = self.context(wt)
+        self.assertNotIn("stacked", text)
+        self.assertNotIn("my-tool", text)
 
     def test_context_main_repo(self):
         os.makedirs(f"{self.repo}/addons")
         text = self.context(f"{self.repo}/addons", "odoo/acme/1234567 : analysis - x")
         self.assertIn(f"WARNING: no worktree for this task, the session is in the main repo {self.repo}.", text)
         self.assertIn("origin/<default branch>", text)
-        self.assertNotIn("odoo-task-db", text)
+        self.assertNotIn("my-tool", text)
         text = self.context("/elsewhere", "[1234567] acme : analysis - x")  # neither worktree nor main repo
         self.assertNotIn("WARNING", text)
         self.assertIn("Session name already set", text)

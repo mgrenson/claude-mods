@@ -20,6 +20,9 @@ Conf: odoo.conf of the config dir ($SESSION_LABELS_ODOO_CONFIG, else `<plugin da
               (shown 18.0 from odoo18), `flow`, `repo` (first folder of a comma list, e.g. ADDONS_PATH: main repo of
               the client; shown as `<org>/<repo>` of its GitHub origin), `db` (DB of the client, default
               odoo<version>_<client>), `branch` (base branch of a repo shared between clients)
+  stacked_base git config key holding the branch a task branch is stacked on (placeholder {branch}); none: not looked for
+  worktree_hint  line added to the start context of a task with a worktree, e.g. the command giving its ports
+              (placeholders {client}, {task_id}, {db}, {worktree})
 Layout (task files, client folders): layout.py of the plugin session-labels, found through $SESSION_LABELS_ROOT
 (authoritative, '' = none), else the sibling folder `session-labels`, else its installPath in installed_plugins.json;
 without it: no task file, clients known by their client_file only.
@@ -43,8 +46,8 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import plugin_data  # noqa: E402
 
 HERE = os.path.dirname(os.path.realpath(__file__))
-KEYS = {"worktree", "project", "task_url", "client_file", "client_var"}
-RAW = {"task_url", "client_var"}  # values without ~ expansion
+KEYS = {"worktree", "project", "task_url", "client_file", "client_var", "stacked_base", "worktree_hint"}
+RAW = {"task_url", "client_var", "stacked_base", "worktree_hint"}  # values without ~ expansion
 TASK_URL = "https://www.odoo.com/odoo/project.task/{task_id}"
 GITHUB_RE = re.compile(r"^(?:git@github\.com:|ssh://git@github\.com/|https://(?:[^@/]+@)?github\.com/)([\w.-]+/[\w.-]+?)(?:\.git)?/?$")
 GIT_TIMEOUT = 3  # seconds per git call
@@ -239,10 +242,11 @@ def git_branch(folder):
     return git(folder, "branch", "--show-current")
 
 
-def stacked_base(folder, branch):
-    """Return the branch a task branch is stacked on (git config branch.<branch>.cl-base), or '' (none, or gone from
+def stacked_base(folder, branch, settings):
+    """Return the branch a task branch is stacked on (git config key `stacked_base`), or '' (none, or gone from
     origin: merged and deleted)."""
-    base = git(folder, "config", "--get", f"branch.{branch}.cl-base") if branch else ""
+    key = settings.get("stacked_base")
+    base = git(folder, "config", "--get", key.replace("{branch}", branch)) if key and branch else ""
     return base if base and git(folder, "rev-parse", "-q", "--verify", f"refs/remotes/origin/{base}") else ""
 
 
@@ -465,13 +469,14 @@ def context_text(client, task_id, cwd, title, settings):
         db = values.get("db") or f"odoo{values.get('version', '').removeprefix('odoo')}_{client}"
         lines.append(f"Task code: worktree {worktree}" + (f" (branch {branch})" if branch else "")
                      + " -> work and commit only there" + (f", never in the main repo {repo}" if repo else "") + ".")
-        lines.append(f"Addons path, ports and URL: `odoo-task-db status {db} {task_id}` (your Odoo server: the "
-                     f"'agent' port).")
+        if settings.get("worktree_hint"):
+            hint = fill(settings["worktree_hint"], client, task_id)
+            lines.append(hint.replace("{db}", db).replace("{worktree}", worktree))
     elif in_repo:
         lines.append(f"WARNING: no worktree for this task, the session is in the main repo {repo}. Never commit on "
                      f"its default branch: switch to the task branch first (existing, or created from "
                      f"origin/{base or '<default branch>'}) or ask me.")
-    stacked = stacked_base(worktree, git_branch(worktree)) if worktree else ""
+    stacked = stacked_base(worktree, git_branch(worktree), settings) if worktree else ""
     if stacked:
         lines.append(f"Task stacked on another branch: base branch of the task = {stacked} (not the repo default) -> "
                      f"PR to it (`gh pr create --base {stacked}`), diff, review, merge-base and fixup merges on "

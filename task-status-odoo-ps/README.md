@@ -11,10 +11,8 @@ Profile `odoo-ps` of [task-status](../task-status/README.md): the phases of an O
 
 - `profiles/odoo-ps.yaml`: phases (brainstorming, analysis, implementation, quality, local-validation, pr, uat, review,
   release), two `flows` (`branch`, `staging`: order of the phases; `branch` with the group `[uat, review]` in parallel), fields (`flow`, `waiting`, `next`, `pr`), notes for
-  Claude, `github` mapping (state of the PR -> phases `pr`, `review`, `release`, through github-link), `skills` (skill
-  launched -> phase active: `ps-analysis` -> brainstorming, `ps-implement-review` -> quality), `weights` and `done_next`
-  (the next action written when the last phase is done: a cleanup step of the task, with `{project}` filled from the
-  task key; its text is the author's convention, change it in a copy of the profile, see below)
+  Claude, `github` mapping (state of the PR -> phases `pr`, `review`, `release`, through github-link) and `weights`; it names
+  no command and no skill: yours go in `keys.conf`, see [Customizing](#customizing)
 - at each session start, gives its `profiles/` folder to task-status (`$.taskStatus.profiles`); task-status keeps it in
   its base, so `task-status` in a terminal finds the profile too (`task-status profiles` lists the folders)
 - tasks get the profile from `keys.conf` of task-status (a line such as `profile odoo/* odoo-ps`, see its
@@ -28,6 +26,16 @@ task-status set analysis=done implementation=active flow=branch next="write the 
 or, in the session, `/task analysis ok` (see [task-status](../task-status/README.md)).
 
 ## Customizing
+
+Your own tools, in `keys.conf` of task-status:
+
+```
+done_next odoo-ps my-cleanup {project}
+skill odoo-ps my-analysis brainstorming
+skill odoo-ps my-review quality
+```
+
+`done_next`: next action written when the last phase is done; `skill`: phase activated when the skill is launched.
 
 A profile of the same name in the config dir of task-status (`<data>/config/profiles/`, `task-status config-dir` prints
 the folder; see the [top README](../README.md#data-and-settings)) wins over this one: copy `profiles/odoo-ps.yaml` there

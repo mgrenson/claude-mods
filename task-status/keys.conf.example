@@ -1,5 +1,7 @@
 # keys.conf of task-status: copy to the config dir (`task-status config-dir`) as keys.conf and adapt.
 #   profile <key glob> <profile>             profile of a new task (else default)
+#   done_next <profile> <text>               next action of a finished task ({project}, {item}... from its key)
+#   skill <profile> <skill> <phase>          skill launched -> phase active
 # Keys of the task files: the work items of the session-labels layout (`session-labels key-of`, its layout.conf).
 # The file lines below give the key of a path outside that layout, or of any path when session-labels is missing;
 # first matching line wins.
@@ -15,3 +17,6 @@ file ~/notes/home/{area}/{name}.md                         home/{area}/{name}  t
 # odoo-ps: given by the plugin task-status-odoo-ps; home: <config dir>/profiles/home.yaml
 profile work/*                         odoo-ps
 profile home/*                         home
+# your own commands and skills, added to a profile
+# done_next odoo-ps                    my-cleanup {project}
+# skill odoo-ps my-review              quality

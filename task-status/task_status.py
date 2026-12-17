@@ -24,7 +24,9 @@ the former ~/.config/task-status is moved there on first use; `task-status confi
   keys.conf             `profile <key glob> <profile>`: profile of a new task; `file <pattern> <key template> [closed]
                         [track]`: key of a task file outside the session-labels layout, or of any file when
                         session-labels is missing / fails (pattern: ~ allowed, {id} = digits, {name} = part of one path
-                        segment, {path} = one or more segments; first matching line wins)
+                        segment, {path} = one or more segments; first matching line wins);
+                        `done_next <profile> <text>`, `skill <profile> <skill> <phase>`: added to a profile, whoever
+                        gives it (commands and skills of the user: a published profile names none)
 Key of a task file: `session-labels key-of` (layout.conf of session-labels): a work item file -> key = its task,
 closed when archived, tracked when open; another path of the layout -> no task.
 Task of a session: its binding (table bindings), else its label `task` (session-labels) if registered, else the task
@@ -345,6 +347,11 @@ def find_profile(name):
             profile = parse_yaml(read(path))
             profile["name"] = name
             profile["phases"] = [p for p in profile.get("phases") or [] if isinstance(p, dict) and p.get("key")]
+            text, skills = profile_conf(name)
+            if text:
+                profile["done_next"] = text
+            if skills:
+                profile["skills"] = {**(profile.get("skills") or {}), **skills}
             return profile
     return None
 
@@ -446,6 +453,21 @@ def keys_conf(path=None):
         elif parts[0] == "profile" and len(parts) == 3:
             profiles.append((parts[1], parts[2]))
     return files, profiles
+
+
+def profile_conf(name):
+    """Return (done_next, {skill: phase}) the `done_next` and `skill` lines of keys.conf add to a profile."""
+    text, skills = "", {}
+    for line in read(os.path.join(config_dir(), "keys.conf")).splitlines():
+        parts = line.split(None, 2)
+        if len(parts) < 3 or parts[1] != name:
+            continue
+        if parts[0] == "done_next":
+            text = parts[2].strip()
+        elif parts[0] == "skill" and len(parts[2].split()) == 2:
+            skill, phase = parts[2].split()
+            skills[skill] = phase
+    return text, skills
 
 
 def pattern_regex(pattern):
@@ -1375,7 +1397,7 @@ def hook(conn, stdin):
 
 def written(conn, payload):
     """PostToolUse (Write): the file written is a task file (file_rule, not closed) -> its task gets it when
-    it has none (task created before its file, e.g. by cl) or when its file is gone (renamed); no task yet and a
+    it has none (task created before its file) or when its file is gone (renamed); no task yet and a
     tracked file (open work item of the layout, `track` line of keys.conf) -> the task is created. Returns one line
     of context, or ''."""
     path = (payload.get("tool_input") or {}).get("file_path", "")

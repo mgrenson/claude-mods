@@ -46,13 +46,7 @@ github:
   pr: pr
   review: review
   release: release
-# skill launched -> phase active (forward only)
-skills:
-  ps-analysis: brainstorming
-  ps-implement-review: quality
 fields: [flow, waiting, next, pr]
-# next action written when the last phase is done ({project}: project of the task key <space>/<project>/<item>)
-done_next: cl clean {project} (archives the notes, drops the DB and the worktree of the task)
 notes:
   - "a phase is done when the next one can really start; until then it stays active, waiting / due / next say what for"
   - "analysis: sent to the BA / client (even when I call it finished) -> active, waiting=client; go received but start later -> active, waiting=<what blocks> or due=<date>; I say to start -> done, waiting= and due= cleared"

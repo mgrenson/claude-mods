@@ -18,3 +18,7 @@ client_var repo ADDONS_PATH
 # DB of the client (start context; default odoo<version>_<client>) and base branch of a repo shared between clients
 client_var db DB
 client_var branch BRANCH
+# git config key holding the branch a task branch is stacked on (optional, written by your own tools)
+# stacked_base branch.{branch}.my-base
+# line added to the start context of a task with a worktree (optional; {client}, {task_id}, {db}, {worktree})
+# worktree_hint Ports and URL: `my-odoo-tool status {db} {task_id}`.
