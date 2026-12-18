@@ -215,6 +215,9 @@ test('debug: a toggle, on while under debugpy, its port in the card', () => {
   expect(buttons(server('running')).debug?.isOn).toBeUndefined()
   expect(buttons({ ...server('running'), debug: 18301 }).debug).toMatchObject({ isOn: true, tone: 'active', hover: ['under debugpy, attach on :18301', 'click: restart without debug'] })
   expect(shown({ ...server('starting'), debug: 18301, debug_wait: true }).ids).toEqual(['stop', 'debug', 'logs'])
+  // debug wait: what waits, the update when modules lag
+  expect(buttons(server('running')).wait?.hover).toEqual(['waits for PyCharm before the server starts', 'for code run once at startup'])
+  expect(buttons({ ...server('stopped'), plan: { modules: ['a 1 -> 2', 'b'], behind: 1 } }).wait?.hover?.[0]).toBe('waits for PyCharm before the -u (1 module)')
 })
 
 test('-u: the modules of the next update in its card, the lagging ones counted and shown on start / restart', () => {

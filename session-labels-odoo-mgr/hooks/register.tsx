@@ -188,6 +188,11 @@ function buttonOf(action: PanelAction, server: OdooServer): PanelAction {
     if (!plan) return action
     return { ...action, label: plan.behind ? `-u (${plan.behind})` : action.label, hover: plan.modules.length ? cut(plan.modules) : ['no custom module installed'] }
   }
+  if (action === WAIT) {
+    return plan?.behind
+      ? { ...action, hover: [`waits for PyCharm before the -u (${plan.behind} module${plan.behind > 1 ? 's' : ''})`, 'then the server runs: attach again', 'for code run once: migrations, init hooks, XML data'] }
+      : { ...action, hover: ['waits for PyCharm before the server starts', 'for code run once at startup'] }
+  }
   if ((action === START || action === RESTART) && plan?.behind) return { ...action, hover: ['updates first:', ...cut(plan.modules.slice(0, plan.behind))] }
   return action
 }
