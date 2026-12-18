@@ -21,7 +21,7 @@ test('each state: its icon, its text and its buttons', () => {
   const cases: [string, string, string, string[] | undefined][] = [
     ['running', '●', 'success', ['stop', 'restart', 'update', 'debug', 'wait', 'logs']],
     ['stopped', '○', 'dim', ['start', 'update', 'debug', 'wait']],
-    ['updating', '●', 'warning', ['stop', 'logs']],
+    ['updating', '●', 'warning', ['stop', 'logs']], // debug off: no toggle while it moves
     ['starting', '●', 'warning', ['stop', 'logs']],
     ['failed', '✗', 'error', ['start', 'update', 'debug', 'wait', 'logs']],
     ['external', '●', 'success', undefined],
@@ -82,14 +82,14 @@ function setup(answers: Record<string, ({ state?: string; error?: string; code?:
   }
   const press = (action: string) => fire('ui.press', { plugin: 'side-panel', element: `odoo-local/${action}` })
   const last = () => partsOf(rows.at(-1))
-  const verbs = () => calls.filter(c => c.argv[0] === 'odoo-local').map(c => c.argv.slice(1, 3).join(' '))
+  const verbs = () => calls.filter(c => c.argv[0] === 'odoo-local').map(c => c.argv.slice(1, -1).join(' ')) // without --json
   return { $, fire, press, calls, toasts, opened, state, last, verbs, hooks }
 }
 
 test('read at the end of a turn: status of client-task, row with buttons', async () => {
   const t = setup({ status: [{ state: 'running' }] })
   await t.fire('turn.complete')
-  expect(t.verbs()).toEqual(['status acme-4321'])
+  expect(t.verbs()).toEqual(['status --plan acme-4321']) // with the next update, for the buttons
   expect(t.last().ids).toEqual(['stop', 'restart', 'update', 'debug', 'wait', 'logs'])
 })
 
@@ -109,7 +109,7 @@ test('start: command run, returned state shown, status polled until running, the
   await polled.fire('turn.complete') // status 1: stopped
   polled.calls.length = 0
   await polled.press('start')
-  expect(polled.verbs()).toEqual(['start acme-4321', 'status acme-4321', 'status acme-4321', 'status acme-4321'])
+  expect(polled.verbs()).toEqual(['start acme-4321', 'status acme-4321', 'status acme-4321', 'status acme-4321', 'status --plan acme-4321']) // settled: plan read again
   expect(polled.last().ids).toEqual(['stop', 'restart', 'update', 'debug', 'wait', 'logs'])
   const count = polled.calls.length
   await settled()
@@ -136,7 +136,7 @@ test('a failed start stops the polling and a returned error is toasted', async (
   await failed.fire('turn.complete')
   failed.calls.length = 0
   await failed.press('start')
-  expect(failed.verbs()).toEqual(['start acme-4321', 'status acme-4321'])
+  expect(failed.verbs()).toEqual(['start acme-4321', 'status acme-4321', 'status --plan acme-4321'])
   expect(failed.last().ids).toEqual(['start', 'update', 'debug', 'wait', 'logs'])
   const bad = setup({ status: [{ state: 'external' }], start: [{ error: 'port busy' }] })
   await bad.fire('turn.complete')
@@ -177,7 +177,7 @@ test('-u restarts with the update, then follows updating and starting until runn
   t.calls.length = 0
   await t.press('update')
   expect(t.calls[0]?.argv).toEqual(['odoo-local', 'restart', '--update', 'acme-4321', '--json'])
-  expect(t.calls.length).toBe(4)
+  expect(t.verbs()).toEqual(['restart --update acme-4321', 'status acme-4321', 'status acme-4321', 'status acme-4321', 'status --plan acme-4321'])
   expect(t.last().state?.text).toBe('running')
 })
 
@@ -205,10 +205,36 @@ test('logs: link to the log file, left out without one', () => {
   expect(logs()).toBeUndefined()
 })
 
-test('debug: started under debugpy, its port shown, kept by restart and -u', async () => {
+const buttons = (extra: object) => {
+  const block = sectionsOf({ url: URL, server: extra } as never)[0]?.blocks.find(one => one.type === 'actions')
+  return Object.fromEntries((block?.type === 'actions' ? block.actions : []).map(one => [one.id, one]))
+}
+
+test('debug: a toggle, on while under debugpy, its port in the card', () => {
+  expect(buttons(server('running')).debug).toMatchObject({ label: 'debug', hover: ['click: restart under debugpy (attach on :18301)', 'restart and -u keep it'] })
+  expect(buttons(server('running')).debug?.isOn).toBeUndefined()
+  expect(buttons({ ...server('running'), debug: 18301 }).debug).toMatchObject({ isOn: true, tone: 'active', hover: ['under debugpy, attach on :18301', 'click: restart without debug'] })
+  expect(shown({ ...server('starting'), debug: 18301, debug_wait: true }).ids).toEqual(['stop', 'debug', 'logs'])
+})
+
+test('-u: the modules of the next update in its card, the lagging ones counted and shown on start / restart', () => {
+  const plan = { modules: ['b 1 -> 2', 'c (new)', 'a'], behind: 2 }
+  const lagging = buttons({ ...server('running'), plan })
+  expect(lagging.update).toMatchObject({ label: '-u (2)', hover: ['b 1 -> 2', 'c (new)', 'a'] })
+  expect(lagging.restart?.hover).toEqual(['updates first:', 'b 1 -> 2', 'c (new)'])
+  expect(buttons({ ...server('stopped'), plan }).start?.hover).toEqual(['updates first:', 'b 1 -> 2', 'c (new)'])
+  const upToDate = buttons({ ...server('running'), plan: { modules: ['a'], behind: 0 } })
+  expect(upToDate.update).toMatchObject({ label: '-u', hover: ['a'] })
+  expect(upToDate.restart?.hover).toBeUndefined()
+  expect(buttons({ ...server('running'), plan: { modules: [], behind: 0 } }).update?.hover).toEqual(['no custom module installed'])
+  expect(buttons({ ...server('running'), plan_error: 'cannot read' }).update?.hover).toEqual(['cannot read'])
+  expect(buttons(server('running')).update).toEqual({ id: 'update', label: '-u' }) // no plan read
+})
+
+test('debug: started under debugpy, its port shown, kept by restart and -u, left by the toggle', async () => {
   const parts = shown({ ...server('running'), debug: 18301 })
   expect(parts.state?.text).toBe('running (debug :18301)')
-  expect(parts.ids).toEqual(['stop', 'restart', 'update', 'wait', 'logs'])
+  expect(parts.ids).toEqual(['stop', 'restart', 'update', 'debug', 'logs'])
   const t = setup({ status: [{ state: 'running' }], restart: [{ state: 'running' }] })
   await t.fire('turn.complete')
   const restarts = () => t.calls.filter(one => one.argv[1] === 'restart').map(one => one.argv.slice(2).join(' '))
@@ -218,14 +244,16 @@ test('debug: started under debugpy, its port shown, kept by restart and -u', asy
   await t.press('restart')
   t.state.set('session-labels-odoo-mgr/local', { url: URL, server: { ...server('running'), debug: 18301 } })
   await t.press('update')
-  expect(restarts()).toEqual(['--debug acme-4321 --json', 'acme-4321 --json', '--debug acme-4321 --json', '--update --debug acme-4321 --json'])
+  t.state.set('session-labels-odoo-mgr/local', { url: URL, server: { ...server('running'), debug: 18301 } })
+  await t.press('debug') // on: off
+  expect(restarts()).toEqual(['--debug acme-4321 --json', 'acme-4321 --json', '--debug acme-4321 --json', '--update --debug acme-4321 --json', 'acme-4321 --json'])
 })
 
 test('debug wait: restart --debug --wait, waiting state shown with the debug port', async () => {
   expect(shown({ ...server('starting'), debug: 18301, debug_wait: true }).state?.text).toBe('debug wait :18301')
   const update = shown({ ...server('updating'), debug: 18301, debug_wait: true, modules: ['a 1 -> 2'] })
   expect(update.state?.text).toBe('debug wait :18301 (1 module)')
-  expect(update.ids).toEqual(['stop', 'logs'])
+  expect(update.ids).toEqual(['stop', 'debug', 'logs']) // the toggle, on
   const t = setup({ status: [{ state: 'stopped' }], restart: [{ state: 'starting' }] })
   await t.fire('turn.complete')
   await t.press('wait')

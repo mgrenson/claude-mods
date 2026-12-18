@@ -7,12 +7,12 @@ const LOCAL = { plugin: 'session-labels-odoo-mgr', key: 'local' } as const
 const ODOO = { plugin: 'session-labels-odoo', key: 'odoo' } as const
 const ID = 'odoo-local'
 // Pending text shown while stop / restart block (they wait for the old server to exit).
-const PENDING = { start: 'starting', restart: 'restarting', stop: 'stopping', update: 'updating', debug: 'starting debug', wait: 'starting debug' } as const
+const PENDING = { start: 'starting', restart: 'restarting', stop: 'stopping', update: 'updating', debug: 'starting debug', wait: 'starting debug', nodebug: 'restarting' } as const
 type Action = keyof typeof PENDING
 // `update` forces the module update and `debug` runs Odoo under debugpy, whether the server runs or not; `wait` also
-// waits for the debugger before the update if any, else before the server.
+// waits for the debugger before the update if any, else before the server; `nodebug`: the debug toggle pressed when on.
 const COMMANDS: Record<Action, string[]> = {
-  start: ['start'], stop: ['stop'], restart: ['restart'], update: ['restart', '--update'], debug: ['restart', '--debug'], wait: ['restart', '--debug', '--wait'],
+  start: ['start'], stop: ['stop'], restart: ['restart'], update: ['restart', '--update'], debug: ['restart', '--debug'], wait: ['restart', '--debug', '--wait'], nodebug: ['restart'],
 }
 // A server in debug stays in debug when restarted; stop then start leaves it.
 const KEEP_DEBUG: readonly Action[] = ['restart', 'update']
@@ -21,6 +21,7 @@ const POLL_UPDATE_MS = 3_000
 const FOLLOW_MAX_MS = 30 * 60_000 // an update of many modules takes minutes
 const FOLLOW_MISSES = 5 // failed reads in a row that end the follow
 const HOVER_MAX = 12 // modules listed in the card
+const DEBUG_OFFSET = 200 // debugpy listens on the server port + 200 (odoo-local)
 const SLOW_MS = 60_000 // stop / restart wait up to 30 s for the old server
 // Sections held by side-panel, read without a dependency: one lost there (swapped conversation) is pushed again.
 const SECTIONS = { plugin: 'side-panel', key: 'sections' } as const
@@ -92,7 +93,7 @@ async function refresh($: EngineInterface): Promise<void> {
       const local = await readLocal($, odoo)
       const key = taskKey(odoo)
       if (local.url && key) {
-        const { server } = await runServer($, ['status'], key)
+        const { server } = await runServer($, ['status', '--plan'], key) // the next update, for the buttons
         if (server) local.server = server
       }
       await publish($, local)
@@ -144,14 +145,14 @@ const START: PanelAction = { id: 'start', label: '▶ start', tone: 'success' }
 const STOP: PanelAction = { id: 'stop', label: '■ stop', tone: 'error' }
 const RESTART: PanelAction = { id: 'restart', label: '↻ restart', tone: 'warning' }
 const UPDATE: PanelAction = { id: 'update', label: '-u' }
-const DEBUG: PanelAction = { id: 'debug', label: 'debug' } // dropped when already in debug
+const DEBUG: PanelAction = { id: 'debug', label: 'debug' } // a toggle: on (filled) while the server runs under debugpy
 const WAIT: PanelAction = { id: 'wait', label: 'debug wait' } // debug, waiting for the debugger
 const LOGS_BUTTON: PanelAction = { id: 'logs', label: 'logs ↗' } // a link to the log file, dropped without one
 const BUTTONS: Record<OdooServer['state'], PanelAction[]> = {
   stopped: [START, UPDATE, DEBUG, WAIT],
   failed: [START, UPDATE, DEBUG, WAIT, LOGS_BUTTON],
-  updating: [STOP, LOGS_BUTTON],
-  starting: [STOP, LOGS_BUTTON],
+  updating: [STOP, DEBUG, LOGS_BUTTON], // DEBUG only when on
+  starting: [STOP, DEBUG, LOGS_BUTTON],
   running: [STOP, RESTART, UPDATE, DEBUG, WAIT, LOGS_BUTTON],
   external: [],
 }
@@ -161,36 +162,59 @@ function serverBlocks(server: OdooServer, url: string, href: string): PanelBlock
   const [icon, tone] = ICONS[server.state]
   const modules = server.modules ?? []
   const count = server.state === 'updating' && modules.length ? ` (${modules.length} module${modules.length > 1 ? 's' : ''})` : ''
-  const hover = modules.length > HOVER_MAX ? [...modules.slice(0, HOVER_MAX - 1), `... ${modules.length - HOVER_MAX + 1} more`] : modules
+  const hover = cut(modules)
   const value = server.state === 'failed' ? { value: server.error ?? '' } : server.state === 'updating' ? {} : { value: url, href }
   const text = server.debug_wait ? `debug wait :${server.debug}${count}` : `${server.state}${count}${server.debug ? ` (debug :${server.debug})` : ''}`
   const state: PanelBlock = { type: 'state', icon, text, tone, ...value, ...(hover.length ? { hover } : {}) }
   const logHref = server.log && `file://${server.log.split('/').map(encodeURIComponent).join('/')}`
-  const actions = BUTTONS[server.state].filter(one => one !== DEBUG || !server.debug).flatMap(one => (one !== LOGS_BUTTON ? [one] : logHref ? [{ ...one, href: logHref }] : []))
+  const actions = BUTTONS[server.state]
+    .filter(one => !(one === WAIT && server.debug) && !(one === DEBUG && !server.debug && isMoving(server)))
+    .flatMap(one => (one !== LOGS_BUTTON ? [buttonOf(one, server)] : logHref ? [{ ...one, href: logHref }] : []))
   return actions.length ? [state, { type: 'actions', actions }] : [state]
+}
+
+const cut = (lines: string[]) => (lines.length > HOVER_MAX ? [...lines.slice(0, HOVER_MAX - 1), `... ${lines.length - HOVER_MAX + 1} more`] : lines)
+
+/** A button with what it does: the debug toggle, the modules of the next update (`status --plan`). */
+function buttonOf(action: PanelAction, server: OdooServer): PanelAction {
+  const plan = server.plan
+  if (action === DEBUG) {
+    return server.debug
+      ? { ...action, tone: 'active', isOn: true, hover: [`under debugpy, attach on :${server.debug}`, 'click: restart without debug'] }
+      : { ...action, hover: [`click: restart under debugpy (attach on :${server.port + DEBUG_OFFSET})`, 'restart and -u keep it'] }
+  }
+  if (action === UPDATE) {
+    if (server.plan_error) return { ...action, hover: [server.plan_error] }
+    if (!plan) return action
+    return { ...action, label: plan.behind ? `-u (${plan.behind})` : action.label, hover: plan.modules.length ? cut(plan.modules) : ['no custom module installed'] }
+  }
+  if ((action === START || action === RESTART) && plan?.behind) return { ...action, hover: ['updates first:', ...cut(plan.modules.slice(0, plan.behind))] }
+  return action
 }
 
 const isMoving = (server: OdooServer) => server.state === 'starting' || server.state === 'updating'
 
 // Reads status after an action while modules are updated or Odoo starts; ended by another action or another task.
-async function follow($: EngineInterface, key: string, server: OdooServer): Promise<void> {
+// Returns whether the server settled (followed to the end).
+async function follow($: EngineInterface, key: string, server: OdooServer): Promise<boolean> {
   const mine = ++followed
   let misses = 0
   for (let spent = 0; isMoving(server) && spent < FOLLOW_MAX_MS; ) {
     const wait = server.state === 'updating' ? POLL_UPDATE_MS : POLL_MS
     await $.clock.sleep(wait)
     spent += wait
-    if (mine !== followed || taskKey(await odooSession($)) !== key) return
+    if (mine !== followed || taskKey(await odooSession($)) !== key) return false
     const read = await runServer($, ['status'], key)
-    if (mine !== followed) return
+    if (mine !== followed) return false
     if (!read.server) {
-      if (++misses >= FOLLOW_MISSES) return
+      if (++misses >= FOLLOW_MISSES) return false
       continue
     }
     misses = 0
     server = read.server
     await applyServer($, server)
   }
+  return !isMoving(server)
 }
 
 async function act($: EngineInterface, action: Action): Promise<void> {
@@ -214,7 +238,14 @@ async function act($: EngineInterface, action: Action): Promise<void> {
   } finally {
     isActing = false // before the follow: stop works while Odoo starts
   }
-  if (moving) await follow($, moving.key, moving.server)
+  // a start runs the lagging updates: the plan of the buttons is read again once the server settled
+  if (moving && (await follow($, moving.key, moving.server)) && action !== 'stop') void refresh($)
+}
+
+// The debug button is a toggle: pressed while the server runs under debugpy, it restarts it without.
+async function toggleOrAct($: EngineInterface, action: Action): Promise<void> {
+  const local = ((await $.state.get(LOCAL)).value ?? {}) as OdooLocal
+  await act($, action === 'debug' && local.server?.debug ? 'nodebug' : action)
 }
 
 /** Environment of local_url.py from the plugin options. */
@@ -261,7 +292,7 @@ export const register: Register = (on, options) => {
   // Buttons of the block, drawn by side-panel: `<section>/<action>`.
   on('ui.press', { plugin: 'side-panel' }, async ($, e, next) => {
     const [section, action] = e.element.split('/')
-    if (section === ID && action && action in COMMANDS) void act($, action as Action)
+    if (section === ID && action && action in COMMANDS && action !== 'nodebug') void toggleOrAct($, action as Action)
     return next(e)
   })
 }
