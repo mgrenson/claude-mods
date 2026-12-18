@@ -630,12 +630,27 @@ function drawBlock(ui: Ui, owner: string, block: PanelBlock, isInline: boolean, 
     case 'actions':
       return (
         <Box flexDirection="row" columnGap={1} flexWrap="wrap">
-          {block.actions.map(action => action.href ? <Link href={action.href} label={action.label} /> : (
+          {block.actions.map(action => {
+            if (action.href) return <Link href={action.href} label={action.label} />
+            const color = COLORS[action.tone ?? 'default']
             // Nothing to run here: the owner of the section answers `ui.press`, so what it opens counts as asked by the person
-            <Button key={`${owner}/${action.id}`} onPress={() => undefined}>
-              <Text color={COLORS[action.tone ?? 'default']}>{action.label}</Text>
-            </Button>
-          ))}
+            const button = (
+              <Button key={`${owner}/${action.id}`} onPress={() => undefined}>
+                {action.isOn
+                  ? <Text bold color="inverseText" backgroundColor={color ?? 'claude'}>{action.label}</Text>
+                  : <Text color={color}>{action.label}</Text>}
+              </Button>
+            )
+            if (!action.hover?.length) return button
+            return (
+              <Box key={`${owner}/${action.id}/hover`} flexDirection="column">
+                {button}
+                <Box position="absolute" bottom={1} left={0} display="none" hover={{ display: 'flex' }} flexDirection="column" borderStyle="round" borderColor="inactive" backgroundColor="userMessageBackground" paddingX={1}>
+                  {action.hover.map(text => <Text wrap="truncate-end">{text}</Text>)}
+                </Box>
+              </Box>
+            )
+          })}
         </Box>
       )
     case 'callout': {

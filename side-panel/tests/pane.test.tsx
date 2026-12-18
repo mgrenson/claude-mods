@@ -526,7 +526,7 @@ const LOCAL: PanelSection = {
   title: 'Local server',
   blocks: [
     { type: 'state', icon: '●', text: 'updating (1 module)', tone: 'warning', value: 'localhost:18105', hover: ['sale_x 1.0 -> 1.1'] },
-    { type: 'actions', actions: [{ id: 'stop', label: '■ stop', tone: 'error' }, { id: 'logs', label: 'logs' }, { id: 'file', label: 'file ↗', href: 'file:///tmp/a.log' }] },
+    { type: 'actions', actions: [{ id: 'stop', label: '■ stop', tone: 'error' }, { id: 'debug', label: 'debug', tone: 'active', isOn: true, hover: ['debug on :18305'] }, { id: 'logs', label: 'logs' }, { id: 'file', label: 'file ↗', href: 'file:///tmp/a.log' }] },
   ],
   inline: { zone: 'line', blocks: [{ type: 'actions', actions: [{ id: 'stop', label: '■ stop' }] }] },
 }
@@ -552,6 +552,8 @@ test('a state with its hover card and its buttons; a press is heard by another p
     expect((await ui.find({ type: 'Text', text: /^localhost:18105$/ }))?.text).toBe('localhost:18105')
     expect((await ui.find({ type: 'Text', text: /^sale_x/ }))?.text).toBe('sale_x 1.0 -> 1.1')
     expect((await ui.find({ key: 'odoo-local/stop' }))?.text).toContain('■ stop')
+    expect((await ui.find({ type: 'Text', text: /^debug$/ }))?.props).toMatchObject({ bold: true, color: 'inverseText' }) // on: filled
+    expect((await ui.find({ type: 'Text', text: /^debug on/ }))?.text).toBe('debug on :18305') // its hover card
     // The desktop draws a link to a file as plain text
     if (surface === 'terminal') expect((await ui.find({ type: 'Link', text: /^file/ }))?.props).toMatchObject({ href: 'file:///tmp/a.log' })
     expect(await ui.find({ key: 'odoo-local/file' })).toBeFalsy()
@@ -561,7 +563,8 @@ test('a state with its hover card and its buttons; a press is heard by another p
   await ui.press({ key: 'odoo-local/stop' })
   await ui.press({ key: 'odoo-local/stop' })
   await ui.press({ key: 'odoo-local/logs' })
-  expect(state.get('listener/heard')).toEqual(['odoo-local/stop', 'odoo-local/stop', 'odoo-local/logs'])
+  await ui.press({ key: 'odoo-local/debug' }) // a button with a hover card
+  expect(state.get('listener/heard')).toEqual(['odoo-local/stop', 'odoo-local/stop', 'odoo-local/logs', 'odoo-local/debug'])
   await ui.unmount()
   const inline = await $.ui.mount({ ...PANE, props: { ...PANE.props, placement: 'inline' }, surface: 'terminal' })
   expect(await inline.find({ type: 'Button' })).toBeUndefined()

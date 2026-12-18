@@ -20,7 +20,11 @@ export type PanelItem = PanelText & { icon?: string; notes?: PanelText[]; value?
  * A button of an `actions` block: `id` names it, `label` is drawn, `tone` colors the label. Its press is heard by the
  * owner of the section: `on('ui.press', { plugin: 'side-panel' }, ...)`, `e.element` = `<section id>/<action id>`.
  */
-export type PanelAction = { id: string; label: string; href?: string; tone?: PanelTone }
+/**
+ * A button (or a link with `href`): `tone` colors the label; `isOn`: a toggle that is on, drawn filled in its tone;
+ * `hover`: lines of a card shown above it under the pointer.
+ */
+export type PanelAction = { id: string; label: string; href?: string; tone?: PanelTone; isOn?: boolean; hover?: string[] }
 
 /**
  * A row `label  value`: `text` is the label (its tone and weight), `value` is drawn in `valueTone` (else the tone of
