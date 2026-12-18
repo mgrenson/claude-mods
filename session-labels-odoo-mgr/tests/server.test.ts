@@ -19,11 +19,11 @@ async function settled() {
 
 test('each state: its icon, its text and its buttons', () => {
   const cases: [string, string, string, string[] | undefined][] = [
-    ['running', '●', 'success', ['stop', 'restart', 'update', 'debug', 'logs']],
-    ['stopped', '○', 'dim', ['start', 'update', 'debug']],
+    ['running', '●', 'success', ['stop', 'restart', 'update', 'debug', 'wait', 'logs']],
+    ['stopped', '○', 'dim', ['start', 'update', 'debug', 'wait']],
     ['updating', '●', 'warning', ['stop', 'logs']],
     ['starting', '●', 'warning', ['stop', 'logs']],
-    ['failed', '✗', 'error', ['start', 'update', 'debug', 'logs']],
+    ['failed', '✗', 'error', ['start', 'update', 'debug', 'wait', 'logs']],
     ['external', '●', 'success', undefined],
   ]
   for (const [state, icon, tone, ids] of cases) {
@@ -31,7 +31,7 @@ test('each state: its icon, its text and its buttons', () => {
     expect(parts.state).toMatchObject({ icon, tone, text: state })
     expect(parts.ids).toEqual(ids)
   }
-  expect(shown(server('running')).state?.value).toBe('acme-4321.localhost:18101/odoo')
+  expect(shown(server('running')).state?.value).toBe('acme-4321.localhost:18101')
   expect(shown({ ...server('failed'), error: 'exit code 1' }).state?.value).toBe('exit code 1')
   // The modules of an update: counted, listed in the card, cut when there are many
   expect(shown({ ...server('updating'), modules: ['a 1 -> 2', 'b (new)'] }).state).toMatchObject({ text: 'updating (2 modules)', hover: ['a 1 -> 2', 'b (new)'] })
@@ -90,7 +90,7 @@ test('read at the end of a turn: status of client-task, row with buttons', async
   const t = setup({ status: [{ state: 'running' }] })
   await t.fire('turn.complete')
   expect(t.verbs()).toEqual(['status acme-4321'])
-  expect(t.last().ids).toEqual(['stop', 'restart', 'update', 'debug', 'logs'])
+  expect(t.last().ids).toEqual(['stop', 'restart', 'update', 'debug', 'wait', 'logs'])
 })
 
 test('missing command, or no task: plain link, no error', async () => {
@@ -110,7 +110,7 @@ test('start: command run, returned state shown, status polled until running, the
   polled.calls.length = 0
   await polled.press('start')
   expect(polled.verbs()).toEqual(['start acme-4321', 'status acme-4321', 'status acme-4321', 'status acme-4321'])
-  expect(polled.last().ids).toEqual(['stop', 'restart', 'update', 'debug', 'logs'])
+  expect(polled.last().ids).toEqual(['stop', 'restart', 'update', 'debug', 'wait', 'logs'])
   const count = polled.calls.length
   await settled()
   expect(polled.calls.length).toBe(count) // stable: no more polling
@@ -123,7 +123,7 @@ test('stop and restart wait for the old server: long timeout, transitional text,
   await t.press('stop')
   expect(t.calls[0]?.timeoutMs).toBeGreaterThanOrEqual(45_000)
   expect(t.verbs()).toEqual(['stop acme-4321'])
-  expect(t.last().ids).toEqual(['start', 'update', 'debug'])
+  expect(t.last().ids).toEqual(['start', 'update', 'debug', 'wait'])
   const r = setup({ status: [{ state: 'running' }], restart: [{ state: 'running' }] })
   await r.fire('turn.complete')
   r.calls.length = 0
@@ -137,7 +137,7 @@ test('a failed start stops the polling and a returned error is toasted', async (
   failed.calls.length = 0
   await failed.press('start')
   expect(failed.verbs()).toEqual(['start acme-4321', 'status acme-4321'])
-  expect(failed.last().ids).toEqual(['start', 'update', 'debug', 'logs'])
+  expect(failed.last().ids).toEqual(['start', 'update', 'debug', 'wait', 'logs'])
   const bad = setup({ status: [{ state: 'external' }], start: [{ error: 'port busy' }] })
   await bad.fire('turn.complete')
   expect(bad.last().ids).toBeUndefined() // external: no button
@@ -208,7 +208,7 @@ test('logs: link to the log file, left out without one', () => {
 test('debug: started under debugpy, its port shown, kept by restart and -u', async () => {
   const parts = shown({ ...server('running'), debug: 18301 })
   expect(parts.state?.text).toBe('running (debug :18301)')
-  expect(parts.ids).toEqual(['stop', 'restart', 'update', 'logs'])
+  expect(parts.ids).toEqual(['stop', 'restart', 'update', 'wait', 'logs'])
   const t = setup({ status: [{ state: 'running' }], restart: [{ state: 'running' }] })
   await t.fire('turn.complete')
   const restarts = () => t.calls.filter(one => one.argv[1] === 'restart').map(one => one.argv.slice(2).join(' '))
@@ -219,6 +219,17 @@ test('debug: started under debugpy, its port shown, kept by restart and -u', asy
   t.state.set('session-labels-odoo-mgr/local', { url: URL, server: { ...server('running'), debug: 18301 } })
   await t.press('update')
   expect(restarts()).toEqual(['--debug acme-4321 --json', 'acme-4321 --json', '--debug acme-4321 --json', '--update --debug acme-4321 --json'])
+})
+
+test('debug wait: restart --debug --wait, waiting state shown with the debug port', async () => {
+  expect(shown({ ...server('starting'), debug: 18301, debug_wait: true }).state?.text).toBe('debug wait :18301')
+  const update = shown({ ...server('updating'), debug: 18301, debug_wait: true, modules: ['a 1 -> 2'] })
+  expect(update.state?.text).toBe('debug wait :18301 (1 module)')
+  expect(update.ids).toEqual(['stop', 'logs'])
+  const t = setup({ status: [{ state: 'stopped' }], restart: [{ state: 'starting' }] })
+  await t.fire('turn.complete')
+  await t.press('wait')
+  expect(t.calls.filter(one => one.argv[1] === 'restart').map(one => one.argv.slice(2).join(' '))).toEqual(['--debug --wait acme-4321 --json'])
 })
 
 test('a failed read of the status does not end the follow, five in a row do', async () => {

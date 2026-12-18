@@ -2,10 +2,10 @@
 export type OdooLocal = { url?: string; error?: string; server?: OdooServer }
 
 /**
- * State of the local server, as `odoo-local status --json` answers; `modules`: what an update (running or failed) is about; `debug`: port of debugpy; `log`: path of its log file;
+ * State of the local server, as `odoo-local status --json` answers; `modules`: what an update (running or failed) is about; `debug`: port of debugpy; `debug_wait`: debugpy waits for the debugger; `log`: path of its log file;
  * `pending` (stopping...) is set here while an action runs.
  */
-export type OdooServer = { state: 'stopped' | 'updating' | 'starting' | 'running' | 'failed' | 'external'; port: number; pid: number | null; error?: string; modules?: string[]; debug?: number; log?: string; pending?: string }
+export type OdooServer = { state: 'stopped' | 'updating' | 'starting' | 'running' | 'failed' | 'external'; port: number; pid: number | null; error?: string; modules?: string[]; debug?: number; debug_wait?: boolean; log?: string; pending?: string }
 
 /** The part of the state of session-labels-odoo (dependency) read here. */
 export type OdooSession = { client?: string; taskId?: string }

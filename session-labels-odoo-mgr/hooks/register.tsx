@@ -7,10 +7,13 @@ const LOCAL = { plugin: 'session-labels-odoo-mgr', key: 'local' } as const
 const ODOO = { plugin: 'session-labels-odoo', key: 'odoo' } as const
 const ID = 'odoo-local'
 // Pending text shown while stop / restart block (they wait for the old server to exit).
-const PENDING = { start: 'starting', restart: 'restarting', stop: 'stopping', update: 'updating', debug: 'starting debug' } as const
+const PENDING = { start: 'starting', restart: 'restarting', stop: 'stopping', update: 'updating', debug: 'starting debug', wait: 'starting debug' } as const
 type Action = keyof typeof PENDING
-// `update` forces the module update and `debug` runs Odoo under debugpy, whether the server runs or not.
-const COMMANDS: Record<Action, string[]> = { start: ['start'], stop: ['stop'], restart: ['restart'], update: ['restart', '--update'], debug: ['restart', '--debug'] }
+// `update` forces the module update and `debug` runs Odoo under debugpy, whether the server runs or not; `wait` also
+// waits for the debugger before the update if any, else before the server.
+const COMMANDS: Record<Action, string[]> = {
+  start: ['start'], stop: ['stop'], restart: ['restart'], update: ['restart', '--update'], debug: ['restart', '--debug'], wait: ['restart', '--debug', '--wait'],
+}
 // A server in debug stays in debug when restarted; stop then start leaves it.
 const KEEP_DEBUG: readonly Action[] = ['restart', 'update']
 const POLL_MS = 1_000
@@ -125,7 +128,8 @@ export function sectionsOf(local: OdooLocal): PanelSection[] {
   const text = local.url.replace(/^https?:\/\//, '')
   const inline: PanelSection['inline'] = { zone: 'line', blocks: [{ type: 'links', links: [{ label: 'Local', href: local.url, text }] }] }
   if (!local.server) return [{ id: ID, zone: 'links', order: 1, blocks: [{ type: 'rows', rows: [{ text: 'Local', tone: 'dim', value: text, href: local.url }] }], inline }]
-  return [{ id: ID, zone: 'server', order: 0, title: 'Local server', blocks: serverBlocks(local.server, text, local.url), inline }]
+  const host = text.replace(/\/odoo$/, '') // the block is narrow: /odoo would wrap
+  return [{ id: ID, zone: 'server', order: 0, title: 'Local server', blocks: serverBlocks(local.server, host, local.url), inline }]
 }
 
 const ICONS: Record<OdooServer['state'], [string, PanelText['tone']]> = {
@@ -141,13 +145,14 @@ const STOP: PanelAction = { id: 'stop', label: '■ stop', tone: 'error' }
 const RESTART: PanelAction = { id: 'restart', label: '↻ restart', tone: 'warning' }
 const UPDATE: PanelAction = { id: 'update', label: '-u' }
 const DEBUG: PanelAction = { id: 'debug', label: 'debug' } // dropped when already in debug
+const WAIT: PanelAction = { id: 'wait', label: 'debug wait' } // debug, waiting for the debugger
 const LOGS_BUTTON: PanelAction = { id: 'logs', label: 'logs ↗' } // a link to the log file, dropped without one
 const BUTTONS: Record<OdooServer['state'], PanelAction[]> = {
-  stopped: [START, UPDATE, DEBUG],
-  failed: [START, UPDATE, DEBUG, LOGS_BUTTON],
+  stopped: [START, UPDATE, DEBUG, WAIT],
+  failed: [START, UPDATE, DEBUG, WAIT, LOGS_BUTTON],
   updating: [STOP, LOGS_BUTTON],
   starting: [STOP, LOGS_BUTTON],
-  running: [STOP, RESTART, UPDATE, DEBUG, LOGS_BUTTON],
+  running: [STOP, RESTART, UPDATE, DEBUG, WAIT, LOGS_BUTTON],
   external: [],
 }
 
@@ -158,7 +163,8 @@ function serverBlocks(server: OdooServer, url: string, href: string): PanelBlock
   const count = server.state === 'updating' && modules.length ? ` (${modules.length} module${modules.length > 1 ? 's' : ''})` : ''
   const hover = modules.length > HOVER_MAX ? [...modules.slice(0, HOVER_MAX - 1), `... ${modules.length - HOVER_MAX + 1} more`] : modules
   const value = server.state === 'failed' ? { value: server.error ?? '' } : server.state === 'updating' ? {} : { value: url, href }
-  const state: PanelBlock = { type: 'state', icon, text: `${server.state}${count}${server.debug ? ` (debug :${server.debug})` : ''}`, tone, ...value, ...(hover.length ? { hover } : {}) }
+  const text = server.debug_wait ? `debug wait :${server.debug}${count}` : `${server.state}${count}${server.debug ? ` (debug :${server.debug})` : ''}`
+  const state: PanelBlock = { type: 'state', icon, text, tone, ...value, ...(hover.length ? { hover } : {}) }
   const logHref = server.log && `file://${server.log.split('/').map(encodeURIComponent).join('/')}`
   const actions = BUTTONS[server.state].filter(one => one !== DEBUG || !server.debug).flatMap(one => (one !== LOGS_BUTTON ? [one] : logHref ? [{ ...one, href: logHref }] : []))
   return actions.length ? [state, { type: 'actions', actions }] : [state]
