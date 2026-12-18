@@ -22,9 +22,12 @@ export type PanelItem = PanelText & { icon?: string; notes?: PanelText[]; value?
  */
 /**
  * A button (or a link with `href`): `tone` colors the label; `isOn`: a toggle that is on, drawn filled in its tone;
- * `hover`: lines of a card shown above it under the pointer.
+ * `hover`: lines of a card shown above the row of buttons under the pointer.
  */
-export type PanelAction = { id: string; label: string; href?: string; tone?: PanelTone; isOn?: boolean; hover?: string[] }
+export type PanelAction = { id: string; label: string; href?: string; tone?: PanelTone; isOn?: boolean; hover?: PanelHoverLine[] }
+
+/** A line of a hover card: a text, or a link (opened by the terminal, e.g. `file://` of the full list). */
+export type PanelHoverLine = string | { text: string; href: string }
 
 /**
  * A row `label  value`: `text` is the label (its tone and weight), `value` is drawn in `valueTone` (else the tone of
@@ -54,7 +57,7 @@ export type PanelBlock =
   /** One info per row: the label in the label column shared by the whole pane, the value after it. */
   | { type: 'rows'; rows: PanelRow[] }
   /** State of something that runs: icon and text in their tone, then `value` (a link when `href`); `hover`: lines of a card shown under the pointer. */
-  | ({ type: 'state'; icon: string; value?: string; href?: string; hover?: string[] } & PanelText)
+  | ({ type: 'state'; icon: string; value?: string; href?: string; hover?: PanelHoverLine[] } & PanelText)
   /** Buttons on one wrapping row; docked only. */
   | { type: 'actions'; actions: PanelAction[] }
   /** Framed text (next action). */

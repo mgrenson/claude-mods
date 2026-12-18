@@ -104,7 +104,7 @@ Consumers send data only; the vocabulary is fixed by `types/index.d.ts` (a provi
 | `items` | `items: {text, icon?, tone?, isBold?, notes?, value?, bar?}[]`, `leaders?`, `barScale?` | one row per item; `leaders`: dots up to `value`; `bar` (segments) at the start of the dots, one column and one width for the block, its tones split the item (orchestrator / agents); `barScale: 'amount'`: length follows the bar total, the largest full | texts only, on one wrapping row (no `value`, notes, bars) |
 | `legend` | `text?`, `keys: {text, tone}[]` | text on the left, colored `■` keys on the right | not drawn |
 | `rows` | `rows: {text, tone?, value, valueTone?, href?, notes?}[]` | `text` (label, usually `dim`) in the label column shared by the whole pane, then `value` (a link when `href`), then the `notes` (`{text, tone}`, e.g. the state of a PR); the way to show one fact per row | same |
-| `state` | `icon`, `text`, `tone?`, `value?`, `href?`, `hover?: string[]` | `icon text` in its tone, then `value` (a link when `href`); `hover`: lines of a card shown above it under the pointer | same, without the card |
+| `state` | `icon`, `text`, `tone?`, `value?`, `href?`, `hover?: string[]` | `icon text` in its tone, then `value` (a link when `href`); `hover`: lines of a card shown above it under the pointer (a line `{text, href}` is a link) | same, without the card |
 | `actions` | `actions: {id, label, tone?, isOn?, hover?, href?}[]` | buttons on one wrapping row, joined to a `state` before them, see "Buttons" | not drawn |
 | `callout` | `title`, `text`, `tone?` (default `accent`) | framed box, `▸ title` | one row `title: text` |
 | `text` | `text`, `tone?`, `isBold?` | one text | same |
@@ -115,7 +115,7 @@ Consumers send data only; the vocabulary is fixed by `types/index.d.ts` (a provi
 
 ### Buttons
 
-An `actions` block holds `{id, label, tone?, isOn?, hover?, href?}[]`, drawn as buttons (`tone` colors the label; `isOn`: a toggle that is on, filled in its tone; `hover`: lines of a card shown above the row of buttons, from its left edge, under the pointer), or as a link with `href` (opened by the terminal, no press; a `file://` link is plain text on desktop). side-panel runs nothing on a press: the owner of the section hears it with `ui.press` (no dependency), `e.element` = `<section id>/<action id>`, and ignores the presses of other sections. What the hook awaits (`$.ui.open`) counts as asked by the person, so a pane is placed at any terminal width; detached work does not.
+An `actions` block holds `{id, label, tone?, isOn?, hover?, href?}[]`, drawn as buttons (`tone` colors the label; `isOn`: a toggle that is on, filled in its tone; `hover`: lines of a card shown above the row of buttons, from its left edge, under the pointer; a line `{text, href}` is a link), or as a link with `href` (opened by the terminal, no press; a `file://` link is plain text on desktop). side-panel runs nothing on a press: the owner of the section hears it with `ui.press` (no dependency), `e.element` = `<section id>/<action id>`, and ignores the presses of other sections. What the hook awaits (`$.ui.open`) counts as asked by the person, so a pane is placed at any terminal width; detached work does not.
 
 ```ts
 on('ui.press', { plugin: 'side-panel' }, async ($, e, next) => {

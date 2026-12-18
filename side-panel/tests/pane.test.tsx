@@ -526,7 +526,7 @@ const LOCAL: PanelSection = {
   title: 'Local server',
   blocks: [
     { type: 'state', icon: '●', text: 'updating (1 module)', tone: 'warning', value: 'localhost:18105', hover: ['sale_x 1.0 -> 1.1'] },
-    { type: 'actions', actions: [{ id: 'stop', label: '■ stop', tone: 'error' }, { id: 'debug', label: 'debug', tone: 'active', isOn: true, hover: ['debug on :18305'] }, { id: 'logs', label: 'logs' }, { id: 'file', label: 'file ↗', href: 'file:///tmp/a.log' }] },
+    { type: 'actions', actions: [{ id: 'stop', label: '■ stop', tone: 'error' }, { id: 'debug', label: 'debug', tone: 'active', isOn: true, hover: ['debug on :18305', { text: '... 3 more ↗', href: 'file:///tmp/a.plan' }] }, { id: 'logs', label: 'logs' }, { id: 'file', label: 'file ↗', href: 'file:///tmp/a.log' }] },
   ],
   inline: { zone: 'line', blocks: [{ type: 'actions', actions: [{ id: 'stop', label: '■ stop' }] }] },
 }
@@ -554,6 +554,7 @@ test('a state with its hover card and its buttons; a press is heard by another p
     expect((await ui.find({ key: 'odoo-local/stop' }))?.text).toContain('■ stop')
     expect((await ui.find({ type: 'Text', text: /^debug$/ }))?.props).toMatchObject({ bold: true, color: 'inverseText' }) // on: filled
     expect((await ui.find({ type: 'Text', text: /^debug on/ }))?.text).toBe('debug on :18305') // its hover card
+    if (surface === 'terminal') expect((await ui.find({ type: 'Link', text: /more/ }))?.props).toMatchObject({ href: 'file:///tmp/a.plan' }) // a link line
     // The desktop draws a link to a file as plain text
     if (surface === 'terminal') expect((await ui.find({ type: 'Link', text: /^file/ }))?.props).toMatchObject({ href: 'file:///tmp/a.log' })
     expect(await ui.find({ key: 'odoo-local/file' })).toBeFalsy()

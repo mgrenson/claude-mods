@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, PluginOptions, Register, RenderElement, SessionUsage } from 'claude-code'
 
-import type { PanelAction, PanelBase, PanelBlock, PanelLimit, PanelInlineZone, PanelItem, PanelRow, PanelSection, PanelSegment, PanelText, PanelTone, PanelUsage, PanelZone } from '../types'
+import type { PanelAction, PanelBase, PanelBlock, PanelHoverLine, PanelLimit, PanelInlineZone, PanelItem, PanelRow, PanelSection, PanelSegment, PanelText, PanelTone, PanelUsage, PanelZone } from '../types'
 
 const PANE = 'side-panel'
 const SECTIONS = { plugin: 'side-panel', key: 'sections' } as const
@@ -511,6 +511,7 @@ function textProps(text: PanelText): Record<string, unknown> {
 
 function drawBlock(ui: Ui, owner: string, block: PanelBlock, isInline: boolean, width: number, column: number): RenderElement {
   const { Box, Text, Link, Button } = ui
+  const hoverLine = (line: PanelHoverLine) => (typeof line === 'string' ? <Text wrap="truncate-end">{line}</Text> : <Link href={line.href} label={line.text} />)
   switch (block.type) {
     case 'heading':
       return <Text bold wrap="truncate-end">{block.text}</Text>
@@ -622,7 +623,7 @@ function drawBlock(ui: Ui, owner: string, block: PanelBlock, isInline: boolean, 
         <Box key={`${owner}/state`} flexDirection="column">
           {line}
           <Box position="absolute" bottom={1} left={2} display="none" hover={{ display: 'flex' }} flexDirection="column" borderStyle="round" borderColor="inactive" backgroundColor="userMessageBackground" paddingX={1}>
-            {block.hover.map(text => <Text wrap="truncate-end">{text}</Text>)}
+            {block.hover.map(hoverLine)}
           </Box>
         </Box>
       )
@@ -651,7 +652,7 @@ function drawBlock(ui: Ui, owner: string, block: PanelBlock, isInline: boolean, 
           </Box>
           {cards.map(action => (
             <Box position="absolute" top={-(action.hover!.length + 2)} left={0} display="none" hover={{ scope: scope(action), display: 'flex' }} flexDirection="column" borderStyle="round" borderColor="inactive" backgroundColor="userMessageBackground" paddingX={1}>
-              {action.hover!.map(text => <Text wrap="truncate-end">{text}</Text>)}
+              {action.hover!.map(hoverLine)}
             </Box>
           ))}
         </Box>
