@@ -1,6 +1,6 @@
 import type { EngineInterface, PluginOptions, Register } from 'claude-code'
 
-import type { OdooLocal, OdooServer, OdooSession, PanelAction, PanelBlock, PanelSection, PanelText } from '../types'
+import type { OdooLocal, OdooServer, OdooSession, PanelAction, PanelBlock, PanelHoverLine, PanelSection, PanelText } from '../types'
 
 const LOCAL = { plugin: 'session-labels-odoo-mgr', key: 'local' } as const
 // State of the Odoo session, published by session-labels-odoo (dependency).
@@ -166,14 +166,20 @@ function serverBlocks(server: OdooServer, url: string, href: string): PanelBlock
   const value = server.state === 'failed' ? { value: server.error ?? '' } : server.state === 'updating' ? {} : { value: url, href }
   const text = server.debug_wait ? `debug wait :${server.debug}${count}` : `${server.state}${count}${server.debug ? ` (debug :${server.debug})` : ''}`
   const state: PanelBlock = { type: 'state', icon, text, tone, ...value, ...(hover.length ? { hover } : {}) }
-  const logHref = server.log && `file://${server.log.split('/').map(encodeURIComponent).join('/')}`
+  const logHref = server.log && fileHref(server.log)
   const actions = BUTTONS[server.state]
     .filter(one => !(one === WAIT && server.debug) && !(one === DEBUG && !server.debug && isMoving(server)))
     .flatMap(one => (one !== LOGS_BUTTON ? [buttonOf(one, server)] : logHref ? [{ ...one, href: logHref }] : []))
   return actions.length ? [state, { type: 'actions', actions }] : [state]
 }
 
-const cut = (lines: string[]) => (lines.length > HOVER_MAX ? [...lines.slice(0, HOVER_MAX - 1), `... ${lines.length - HOVER_MAX + 1} more`] : lines)
+// The start of a long list; its last line links to the full list when there is a file.
+const cut = (lines: string[], file?: string): PanelHoverLine[] => {
+  if (lines.length <= HOVER_MAX) return lines
+  const more = `... ${lines.length - HOVER_MAX + 1} more`
+  return [...lines.slice(0, HOVER_MAX - 1), file ? { text: `${more} ↗`, href: fileHref(file) } : more]
+}
+const fileHref = (file: string) => `file://${file.split('/').map(encodeURIComponent).join('/')}`
 
 /** A button with what it does: the debug toggle, the modules of the next update (`status --plan`). */
 function buttonOf(action: PanelAction, server: OdooServer): PanelAction {
@@ -186,14 +192,17 @@ function buttonOf(action: PanelAction, server: OdooServer): PanelAction {
   if (action === UPDATE) {
     if (server.plan_error) return { ...action, hover: [server.plan_error] }
     if (!plan) return action
-    return { ...action, label: plan.behind ? `-u (${plan.behind})` : action.label, hover: plan.modules.length ? cut(plan.modules) : ['no custom module installed'] }
+    if (!plan.modules.length) return { ...action, hover: ['no custom module installed'] }
+    const n = plan.modules.length
+    const head = plan.behind ? `${plan.behind} behind the code or new, then the other installed ones` : `all ${n} installed custom module${n > 1 ? 's' : ''}`
+    return { ...action, label: plan.behind ? `-u (${plan.behind})` : action.label, hover: [head, ...cut(plan.modules, plan.file)] }
   }
   if (action === WAIT) {
     return plan?.behind
       ? { ...action, hover: [`waits for PyCharm before the -u (${plan.behind} module${plan.behind > 1 ? 's' : ''})`, 'then the server runs: attach again', 'for code run once: migrations, init hooks, XML data'] }
       : { ...action, hover: ['waits for PyCharm before the server starts', 'for code run once at startup'] }
   }
-  if ((action === START || action === RESTART) && plan?.behind) return { ...action, hover: ['updates first:', ...cut(plan.modules.slice(0, plan.behind))] }
+  if ((action === START || action === RESTART) && plan?.behind) return { ...action, hover: ['updates first:', ...cut(plan.modules.slice(0, plan.behind), plan.file)] }
   return action
 }
 

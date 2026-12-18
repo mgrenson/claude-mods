@@ -223,15 +223,21 @@ test('debug: a toggle, on while under debugpy, its port in the card', () => {
 test('-u: the modules of the next update in its card, the lagging ones counted and shown on start / restart', () => {
   const plan = { modules: ['b 1 -> 2', 'c (new)', 'a'], behind: 2 }
   const lagging = buttons({ ...server('running'), plan })
-  expect(lagging.update).toMatchObject({ label: '-u (2)', hover: ['b 1 -> 2', 'c (new)', 'a'] })
+  expect(lagging.update).toMatchObject({ label: '-u (2)', hover: ['2 behind the code or new, then the other installed ones', 'b 1 -> 2', 'c (new)', 'a'] })
   expect(lagging.restart?.hover).toEqual(['updates first:', 'b 1 -> 2', 'c (new)'])
   expect(buttons({ ...server('stopped'), plan }).start?.hover).toEqual(['updates first:', 'b 1 -> 2', 'c (new)'])
   const upToDate = buttons({ ...server('running'), plan: { modules: ['a'], behind: 0 } })
-  expect(upToDate.update).toMatchObject({ label: '-u', hover: ['a'] })
+  expect(upToDate.update).toMatchObject({ label: '-u', hover: ['all 1 installed custom module', 'a'] })
   expect(upToDate.restart?.hover).toBeUndefined()
   expect(buttons({ ...server('running'), plan: { modules: [], behind: 0 } }).update?.hover).toEqual(['no custom module installed'])
   expect(buttons({ ...server('running'), plan_error: 'cannot read' }).update?.hover).toEqual(['cannot read'])
   expect(buttons(server('running')).update).toEqual({ id: 'update', label: '-u' }) // no plan read
+  // A long list: its start, then a link to the full list
+  const many = Array.from({ length: 30 }, (_, i) => `m${i}`)
+  const long = buttons({ ...server('running'), plan: { modules: many, behind: 0, file: '/s/a b.plan' } }).update?.hover
+  expect(long?.length).toBe(13)
+  expect(long?.at(-1)).toEqual({ text: '... 19 more ↗', href: 'file:///s/a%20b.plan' })
+  expect(buttons({ ...server('running'), plan: { modules: many, behind: 0 } }).update?.hover?.at(-1)).toBe('... 19 more') // no file: plain text
 })
 
 test('debug: started under debugpy, its port shown, kept by restart and -u, left by the toggle', async () => {
