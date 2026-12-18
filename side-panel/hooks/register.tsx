@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, PluginOptions, Register, RenderElement, SessionUsage } from 'claude-code'
 
-import type { PanelBase, PanelBlock, PanelLimit, PanelInlineZone, PanelItem, PanelRow, PanelSection, PanelSegment, PanelText, PanelTone, PanelUsage, PanelZone } from '../types'
+import type { PanelAction, PanelBase, PanelBlock, PanelLimit, PanelInlineZone, PanelItem, PanelRow, PanelSection, PanelSegment, PanelText, PanelTone, PanelUsage, PanelZone } from '../types'
 
 const PANE = 'side-panel'
 const SECTIONS = { plugin: 'side-panel', key: 'sections' } as const
@@ -627,32 +627,36 @@ function drawBlock(ui: Ui, owner: string, block: PanelBlock, isInline: boolean, 
         </Box>
       )
     }
-    case 'actions':
+    case 'actions': {
+      // A card is placed against the whole row (left edge, just above it), not its button: a button on the right
+      // would push it out of the pane. The button and its card share a hover scope.
+      const scope = (action: PanelAction) => `${owner}/${action.id}`.slice(0, 64)
+      const cards = block.actions.filter(action => !action.href && action.hover?.length)
       return (
-        <Box flexDirection="row" columnGap={1} flexWrap="wrap">
-          {block.actions.map(action => {
-            if (action.href) return <Link href={action.href} label={action.label} />
-            const color = COLORS[action.tone ?? 'default']
-            // Nothing to run here: the owner of the section answers `ui.press`, so what it opens counts as asked by the person
-            const button = (
-              <Button key={`${owner}/${action.id}`} onPress={() => undefined}>
-                {action.isOn
-                  ? <Text bold color="inverseText" backgroundColor={color ?? 'claude'}>{action.label}</Text>
-                  : <Text color={color}>{action.label}</Text>}
-              </Button>
-            )
-            if (!action.hover?.length) return button
-            return (
-              <Box key={`${owner}/${action.id}/hover`} flexDirection="column">
-                {button}
-                <Box position="absolute" bottom={1} left={0} display="none" hover={{ display: 'flex' }} flexDirection="column" borderStyle="round" borderColor="inactive" backgroundColor="userMessageBackground" paddingX={1}>
-                  {action.hover.map(text => <Text wrap="truncate-end">{text}</Text>)}
-                </Box>
-              </Box>
-            )
-          })}
+        <Box flexDirection="column">
+          <Box flexDirection="row" columnGap={1} flexWrap="wrap">
+            {block.actions.map(action => {
+              if (action.href) return <Link href={action.href} label={action.label} />
+              const color = COLORS[action.tone ?? 'default']
+              // Nothing to run here: the owner of the section answers `ui.press`, so what it opens counts as asked by the person
+              const button = (
+                <Button key={`${owner}/${action.id}`} onPress={() => undefined}>
+                  {action.isOn
+                    ? <Text bold color="inverseText" backgroundColor={color ?? 'claude'}>{action.label}</Text>
+                    : <Text color={color}>{action.label}</Text>}
+                </Button>
+              )
+              return action.hover?.length ? <Box hover={{ scope: scope(action) }}>{button}</Box> : button
+            })}
+          </Box>
+          {cards.map(action => (
+            <Box position="absolute" top={-(action.hover!.length + 2)} left={0} display="none" hover={{ scope: scope(action), display: 'flex' }} flexDirection="column" borderStyle="round" borderColor="inactive" backgroundColor="userMessageBackground" paddingX={1}>
+              {action.hover!.map(text => <Text wrap="truncate-end">{text}</Text>)}
+            </Box>
+          ))}
         </Box>
       )
+    }
     case 'callout': {
       const color = COLORS[block.tone ?? 'accent'] ?? 'claude'
       if (isInline) return <Text wrap="truncate-end">{`${block.title}: ${block.text}`}</Text>

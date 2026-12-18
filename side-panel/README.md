@@ -115,7 +115,7 @@ Consumers send data only; the vocabulary is fixed by `types/index.d.ts` (a provi
 
 ### Buttons
 
-An `actions` block holds `{id, label, tone?, isOn?, hover?, href?}[]`, drawn as buttons (`tone` colors the label; `isOn`: a toggle that is on, filled in its tone; `hover`: lines of a card shown above the button under the pointer), or as a link with `href` (opened by the terminal, no press; a `file://` link is plain text on desktop). side-panel runs nothing on a press: the owner of the section hears it with `ui.press` (no dependency), `e.element` = `<section id>/<action id>`, and ignores the presses of other sections. What the hook awaits (`$.ui.open`) counts as asked by the person, so a pane is placed at any terminal width; detached work does not.
+An `actions` block holds `{id, label, tone?, isOn?, hover?, href?}[]`, drawn as buttons (`tone` colors the label; `isOn`: a toggle that is on, filled in its tone; `hover`: lines of a card shown above the row of buttons, from its left edge, under the pointer), or as a link with `href` (opened by the terminal, no press; a `file://` link is plain text on desktop). side-panel runs nothing on a press: the owner of the section hears it with `ui.press` (no dependency), `e.element` = `<section id>/<action id>`, and ignores the presses of other sections. What the hook awaits (`$.ui.open`) counts as asked by the person, so a pane is placed at any terminal width; detached work does not.
 
 ```ts
 on('ui.press', { plugin: 'side-panel' }, async ($, e, next) => {
