@@ -21,9 +21,9 @@ Marketplace `claude-mods` (`.claude-plugin/marketplace.json`).
 Keep the memory of each task in a Markdown file, its state in task-status:
 
 ```
-clients/acme/tasks/4321-sepa-export.md     what was found, decided, dropped (file:line), next step
-clients/acme/tasks/resources/4321-*.sql    scripts, queries, logs of the task
-clients/acme/tasks/archive/                finished tasks
+clients/acme/tasks/4321-sepa-export/4321-sepa-export.md    what was found, decided, dropped (file:line), next step
+clients/acme/tasks/4321-sepa-export/resources/             scripts, queries, logs of the task
+clients/acme/tasks/archive/                                finished tasks
 ```
 
 1. `claude -n "odoo/acme/4321 : implementation - sepa export"`: the session is tied to task 4321 (the name starts with its key `<area>/<project>/<task>`)
@@ -165,7 +165,7 @@ Claude Code deletes transcripts after 30 days: set `"cleanupPeriodDays": 365` in
 To make Claude follow the method, add to your `CLAUDE.md` (adapt the path):
 
 ```
-- each task has its file `clients/<client>/tasks/<id>-<name>.md`: update it at each milestone
+- each task has its folder and file `clients/<client>/tasks/<id>-<name>/<id>-<name>.md`: update it at each milestone
   (facts `file:line`, leads dropped, decisions, current state, next step)
 - state of the task (phases, waiting, next): skill `task-status`
 - end of a phase: say so and suggest `/clear` + resume from the file

@@ -192,6 +192,12 @@ class TestKeys(Base):
         self.assertEqual(ts.file_key("/elsewhere/z.md"), (None, False))
         self.assertEqual(ts.file_key(f"{self.files}/odoo/acme/tests-fixed.md"), (None, False))  # {id}: digits
 
+    def test_pattern_repeated_name(self):
+        rx = ts.pattern_regex("/t/{id}-{rest}/{id}-{rest}.md")
+        self.assertEqual(rx.match("/t/12-fix/12-fix.md").groupdict(), {"id": "12", "rest": "fix"})
+        self.assertIsNone(rx.match("/t/12-fix/plan.md"))
+        self.assertIsNone(rx.match("/t/12-fix/13-fix.md"))
+
     def layout(self):
         with open(f"{self.tmp.name}/sc/layout.conf", "w") as f:
             f.write(f"project odoo {self.files}/work/*\nitem odoo [0-9]+\n")

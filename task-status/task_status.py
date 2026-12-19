@@ -472,12 +472,17 @@ def profile_conf(name):
 
 def pattern_regex(pattern):
     """Return the regex of a keys.conf path pattern ({path}: one or more segments, {id}: digits, other names: part of
-    one segment)."""
-    out, pos = "", 0
+    one segment); a name repeated must match the same text."""
+    out, pos, seen = "", 0, set()
     pattern = os.path.expanduser(pattern)
     for m in re.finditer(r"\{(\w+)\}", pattern):
+        name = m.group(1)
         out += re.escape(pattern[pos:m.start()])
-        out += {"path": r"(?P<path>.+?)", "id": r"(?P<id>\d+)"}.get(m.group(1), rf"(?P<{m.group(1)}>[^/]+?)")
+        if name in seen:
+            out += f"(?P={name})"
+        else:
+            out += {"path": r"(?P<path>.+?)", "id": r"(?P<id>\d+)"}.get(name, rf"(?P<{name}>[^/]+?)")
+        seen.add(name)
         pos = m.end()
     return re.compile(out + re.escape(pattern[pos:]) + "$")
 

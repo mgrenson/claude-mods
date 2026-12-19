@@ -177,6 +177,33 @@ item work/common .+
         self.assertEqual(self.lay.item_files("work/acme"), [f"{acme}/notes/120.md", opened])
         self.assertIsNone(self.lay.item_file("work/acme"))
 
+    def test_task_folders(self):
+        acme, common = f"{self.dir}/work/clients/acme/notes", f"{self.dir}/work/common/notes"
+        main = write(f"{acme}/12-report/12-report.md")
+        for rel in ("plan.md", "12-plan.md", "resources/q.sql", "resources/12.md", "sub/sub.md"):
+            write(f"{acme}/12-report/{rel}")
+        closed = write(f"{acme}/closed/13/13.md")
+        write(f"{acme}/closed/13/notes.md")
+        cat = write(f"{common}/infra/box.md")  # a category: no infra/infra.md
+        boxed = write(f"{common}/infra/nas/nas.md")  # a task folder in a category
+        write(f"{common}/infra/nas/plan.md")
+        tool = write(f"{common}/wrapper/wrapper.md")
+        write(f"{common}/wrapper/plan.md")
+        self.assertEqual(self.key("work/clients/acme/notes/12-report/12-report.md"), ("work/acme/12", False))
+        self.assertEqual(self.key("work/clients/acme/notes/closed/13/13.md"), ("work/acme/13", True))
+        for rel in ("12-report/plan.md", "12-report/12-plan.md", "12-report/resources/12.md", "12-report/sub/sub.md",
+                    "closed/13/notes.md", "12-report"):
+            self.assertEqual(self.key(f"work/clients/acme/notes/{rel}"), ("work/acme", False), rel)
+        self.assertEqual(self.key("work/common/notes/infra/box.md"), ("work/common/box", False))
+        self.assertEqual(self.key("work/common/notes/infra/nas/nas.md"), ("work/common/nas", False))
+        self.assertEqual(self.key("work/common/notes/wrapper/wrapper.md"), ("work/common/wrapper", False))
+        for rel in ("infra/nas/plan.md", "wrapper/plan.md"):
+            self.assertEqual(self.key(f"work/common/notes/{rel}"), ("work/common", False), rel)
+        self.assertEqual(self.lay.item_files("work/acme", archived=True), [main, closed])
+        self.assertEqual(self.lay.item_files("work/common"), [cat, boxed, tool])
+        self.assertEqual(self.lay.item_file("work/acme/13"), closed)
+        self.assertEqual(self.lay.item_file("work/common/nas"), boxed)
+
     def test_cli(self):
         os.environ["SESSION_LABELS_CONFIG"] = f"{self.dir}/conf"
         self.addCleanup(os.environ.pop, "SESSION_LABELS_CONFIG")

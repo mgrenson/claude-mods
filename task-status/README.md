@@ -37,7 +37,7 @@ A task lives in the base; a Markdown file is only attached to it. Without a file
 <key>`, phases, pane, cost). What an attached file brings:
 
 - **its key**, from its path: the work item of the session-labels layout (`session-labels key-of`, its
-  `layout.conf`: `~/work/customers/acme/tasks/4321-fix.md` -> `work/acme/4321`); a path outside the layout, or
+  `layout.conf`: `~/work/customers/acme/tasks/4321-fix/4321-fix.md` -> `work/acme/4321`); a path outside the layout, or
   session-labels missing / failing (one warning on stderr): the `file` lines of `keys.conf`. Fixed at creation, a
   moved file or a new title keeps it
 - **its title**: the `# ` line, without the id in front (`4321 - Fix` -> `Fix`); it wins over the registered title
@@ -71,7 +71,7 @@ What it pushes uses the block vocabulary of side-panel ([README](../side-panel/R
 - with the cost of the task published by collect-usage (`$.state` `{collect-usage, usage}`, read without a
   dependency, followed by a `state.set` hook): amount and bar orchestrator / agents on each phase, legend (total) above
   the phases; absent: no cost
-- `/task` (summary, `use <file|key>|none`, `<phase> ok|ko|skip|active|todo`), e.g. `/task`, `/task use 4321-fix.md`, `/task use none`,
+- `/task` (summary, `use <file|key>|none`, `<phase> ok|ko|skip|active|todo`), e.g. `/task`, `/task use 4321-fix/4321-fix.md`, `/task use none`,
   `/task analysis ok`, `/task implementation ko` (the phase: key, label or unique start; sets with origin `me`)
 - with the plugin **github-link** (soft call, no dependency): `$.githubLink.watch({ source: 'task-status', ref: <field pr>, repo: <field repo> })`
   (`repo`: `<org>/<repo>`, shown by github-link when no folder of the session has a GitHub remote); at each
@@ -125,7 +125,7 @@ Session: `--session <id>` (default `$CLAUDE_CODE_SESSION_ID`); task: `--task <ke
 
 ```bash
 task-status show                          # task of the session ({} with --json when none)
-task-status new odoo/acme/4321 --file ~/work/clients/acme/tasks/4321-fix.md --title "Fix"   # register and bind
+task-status new odoo/acme/4321 --file ~/work/clients/acme/tasks/4321-fix/4321-fix.md --title "Fix"   # register and bind
 task-status set analysis=done implementation=active next="write the tests" waiting=me
 task-status use odoo/acme/4321            # bind the session to an existing task (key or file; `none` to unbind)
 task-status list work/ --open             # tasks under a prefix, not closed

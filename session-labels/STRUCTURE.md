@@ -153,7 +153,7 @@ From the plugin folder: `python3 -m unittest discover -s tests` and `claude plug
   CRLF)
 - `test_layout.py`: name grammar (2 / 3 segments, phase / subject split, former form, bad names, round trip with
   `format_name`, bare name resolved through the layout), defaults, projects (`<dir>/*`, fixed, wrong area, hidden,
-  excluded), `key_of` (item, category, archive, not an item, attached, outside), folders of keys, `item_file` (open first), CLI `key-of` (text, `--json`, exit 1 outside)
+  excluded), `key_of` (item, category, archive, not an item, attached, outside), task folders (`N/N.md`, other files of the folder, task folder in a category, `_items`), folders of keys, `item_file` (open first), CLI `key-of` (text, `--json`, exit 1 outside)
 - `test_session_title.py`: first prompt (subject of the prompt, cited task file with or without a phase, glob, file of
   a fixed project, several / other project / missing files, commands, outside the layout, no layout), free names never
   touched, later prompts (task added, other project, phase updated, detail kept, phase of another task or of the name),

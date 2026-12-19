@@ -19,8 +19,12 @@ line, words split on spaces, `#` comment lines, `~` allowed in folders:
 Project names are unique across areas (a former session name gives the name only, its area is deduced).
 The most specific folder wins (attach / project / exclude inside a `<dir>/*`); hidden folders are never projects.
 
-Item files: <project folder>/<items>/[<category>/]<item>[-<slug>].md (one optional category level, not part of the
-key); closed: the same under <items>/<archive>/. README.md and CLAUDE.md are never items.
+Item files, under <project folder>/<items>/ (closed: the same under <items>/<archive>/), N = <item>[-<slug>]:
+  N/N.md                 folder of a task: its other files (notes, resources/...) are not items
+  N.md                   flat
+  <category>/N.md        a category = a sub-folder that is not the folder of a task (no <category>.md in it); not
+  <category>/N/N.md      part of the key
+README.md and CLAUDE.md are never items; hidden folders are skipped.
 
 Session names (parse_name / format_name), starting with the full key (as task-status, side-panel, collect-usage):
   <area>/<project>/<task> : <phase> - <subject>   with a task (= the task-status key); the first ` - ` ends the
@@ -199,32 +203,71 @@ class Layout:
         m = rx.fullmatch(stem)
         return m.group(1) if m else None
 
-    def item_files(self, key, archived=False):
-        """Return the item files of the project of a key: items folder, then its categories (sorted); with
-        archived, the closed ones after them."""
+    @staticmethod
+    def _task_dir(folder):
+        """True when a folder is the folder of a task (holds `<its name>.md`)."""
+        return os.path.isfile(os.path.join(folder, os.path.basename(folder) + ".md"))
+
+    def _item_at(self, key, base, rel):
+        """Return the item of a file given by its parts `rel` under `base` (items or archive folder), or None."""
+        if not rel or any(part.startswith(".") for part in rel[:-1]):
+            return None
+        if len(rel) == 1:
+            return self.item_of(key, rel[0])
+        if os.path.splitext(rel[-1])[0] == rel[-2]:  # N/N.md, alone or in a category
+            if len(rel) == 2 or (len(rel) == 3 and not self._task_dir(os.path.join(base, rel[0]))):
+                return self.item_of(key, rel[-1])
+            return None
+        if len(rel) == 2 and not self._task_dir(os.path.join(base, rel[0])):  # <category>/N.md
+            return self.item_of(key, rel[1])
+        return None
+
+    def _items(self, key, archived=False):
+        """Return [(file, item)] of the project of a key: items folder, then its sub-folders (sorted); with archived,
+        the closed ones after them."""
         top = self.items_folder(key)
         if not top:
             return []
+
+        def listing(folder):
+            try:
+                return sorted(os.listdir(folder))
+            except OSError:
+                return []
+
         found = []
         for base in [top] + ([os.path.join(top, self.archive)] if archived else []):
-            try:
-                names = sorted(os.listdir(base))
-            except OSError:
-                continue
-            found += [os.path.join(base, n) for n in names if os.path.isfile(os.path.join(base, n))]
+            names = listing(base)
+            rels = [[n] for n in names if os.path.isfile(os.path.join(base, n))]
             for d in names:
-                if d.startswith(".") or (base == top and d == self.archive) or not os.path.isdir(f"{base}/{d}"):
+                folder = os.path.join(base, d)
+                if d.startswith(".") or (base == top and d == self.archive) or not os.path.isdir(folder):
                     continue
-                found += sorted(f"{base}/{d}/{n}" for n in os.listdir(f"{base}/{d}") if os.path.isfile(f"{base}/{d}/{n}"))
-        return [f for f in found if self.item_of(key, os.path.basename(f))]
+                if self._task_dir(folder):
+                    rels.append([d, d + ".md"])
+                    continue
+                for n in listing(folder):
+                    sub = os.path.join(folder, n)
+                    if os.path.isfile(sub):
+                        rels.append([d, n])
+                    elif os.path.isdir(sub) and self._task_dir(sub):
+                        rels.append([d, n, n + ".md"])
+            for rel in rels:
+                item = self._item_at(key, base, rel)
+                if item:
+                    found.append((os.path.join(base, *rel), item))
+        return found
+
+    def item_files(self, key, archived=False):
+        """Return the item files of the project of a key (see _items)."""
+        return [f for f, _ in self._items(key, archived)]
 
     def item_file(self, key):
         """Return the file of a task key (`<area>/<project>/<item>`): open ones first, then the archive; or None."""
         p, item = self.project(key), (key or "").strip("/").split("/")[2:]
         if not p or len(item) != 1:
             return None
-        return next((f for f in self.item_files(key, archived=True)
-                     if self.item_of(key, os.path.basename(f)) == item[0]), None)
+        return next((f for f, i in self._items(key, archived=True) if i == item[0]), None)
 
     # --- paths ------------------------------------------------------------------------------------------------
 
@@ -265,10 +308,11 @@ class Layout:
             return info
         rel = real[len(top) + 1:].split(os.sep)
         archived = rel[0] == self.archive and len(rel) > 1
+        base = os.path.join(top, self.archive) if archived else top
         rel = rel[1:] if archived else rel
-        if len(rel) > 2 or (len(rel) == 2 and (rel[0] == self.archive or rel[0].startswith("."))):
+        if rel[0] == self.archive:
             return info
-        item = self.item_of(info["project"], rel[-1])
+        item = self._item_at(info["project"], base, rel)
         if item:
             info.update(task=f"{info['project']}/{item}", item=item, file=real, archived=archived)
         return info
